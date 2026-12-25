@@ -10,14 +10,13 @@ var TABLES = {
   Groups: ['id', 'name', 'creatorId', 'members'],
   Pools: ['id', 'title', 'details', 'options', 'audience', 'audienceName', 'creatorId', 'createdAt',
     'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt'],
-  Picks: ['poolId', 'memberId', 'option', 'stake', 'at'],
-  Payments: ['id', 'from', 'to', 'cents', 'at']
+  Picks: ['poolId', 'memberId', 'option', 'stake', 'at']
 };
-var NUMBERS = { option: 1, stake: 1, cents: 1, outcome: 1, maxStake: 1 };
+var NUMBERS = { option: 1, stake: 1, outcome: 1, maxStake: 1 };
 var BOOLEANS = { admin: 1, active: 1 };
 var LISTS = { members: 1, options: 1, audience: 1 };
 var SESSION_DAYS = 30;
-var STAKE_LIMIT = 100000; // whole units
+var STAKE_LIMIT = 100; // most points on one bet
 
 /** Run once from the editor. Safe to run again. */
 function setup() {
@@ -115,7 +114,7 @@ var ACTIONS = {
       details: text_(input.details, 500, ''), options: options,
       audience: audience, audienceName: audienceName, creatorId: me.id,
       createdAt: new Date().toISOString(), closesAt: closesAt,
-      maxStake: input.maxStake === '' || input.maxStake == null ? '' : units_(input.maxStake),
+      maxStake: input.maxStake === '' || input.maxStake == null ? '' : points_(input.maxStake),
       status: 'open', outcome: '', settledBy: '', settledAt: ''
     });
   },
@@ -124,9 +123,9 @@ var ACTIONS = {
     var pool = poolFor_(me, input.poolId);
     if (!isOpen_(pool, Date.now())) fail_('This pool is closed.');
     optionOf_(pool, input.option);
-    var stake = units_(input.stake || 0);
+    var stake = points_(input.stake || 0);
     if (pool.maxStake !== '' && stake > pool.maxStake) {
-      fail_(pool.maxStake === 0 ? 'This pool is votes only.' : 'The limit here is ' + pool.maxStake / 100 + '.');
+      fail_(pool.maxStake === 0 ? 'This pool is votes only.' : 'The limit here is ' + pool.maxStake + '.');
     }
     var row = { poolId: pool.id, memberId: me.id, option: input.option, stake: stake, at: new Date().toISOString() };
     var old = read_('Picks').filter(function (p) { return p.poolId === pool.id && p.memberId === me.id; })[0];
@@ -162,14 +161,6 @@ var ACTIONS = {
 
   deleteGroup: function (me, input) {
     table_('Groups').deleteRow(ownGroup_(me, input.id)._row);
-  },
-
-  /** Only the person who is owed can say they were paid. */
-  markPaid: function (me, input) {
-    var owed = tabsFor_(me.id, allTransfers_(read_('Pools'), read_('Picks')), read_('Payments'))[input.memberId] || 0;
-    if (owed <= 0) fail_('They do not owe you anything.');
-    if (owed !== input.cents) fail_('That balance just changed. Check it and try again.');
-    insert_('Payments', { id: newId_(), from: input.memberId, to: me.id, cents: owed, at: new Date().toISOString() });
   },
 
   addMember: function (me, input) {
@@ -208,13 +199,11 @@ function finish_(me, pool, status, outcome) {
 function state_(me) {
   var now = Date.now();
   var members = read_('Members'), pools = read_('Pools'), picks = read_('Picks');
-  var transfers = allTransfers_(pools, picks);
   var visible = pools.filter(function (p) { return canSee_(p, me.id); });
   var byPool = groupBy_(picks, 'poolId');
 
-  var tabs = tabsFor_(me.id, transfers, read_('Payments'));
   return {
-    unit: PropertiesService.getScriptProperties().getProperty('UNIT') || 'pts',
+    stakeLimit: STAKE_LIMIT,
     me: { id: me.id, name: me.name, admin: me.admin },
     members: members.map(function (m) {
       var out = { id: m.id, name: m.name, active: m.active };
@@ -225,7 +214,7 @@ function state_(me) {
       return { id: g.id, name: g.name, members: g.members, mine: g.creatorId === me.id };
     }),
     pools: visible.map(function (p) {
-      var mine = netByMember_(transfersFor_(p, byPool[p.id] || []));
+      var mine = netFor_(p, byPool[p.id] || []);
       var done = p.status === 'settled' || p.status === 'void';
       return {
         id: p.id, title: p.title, details: p.details, options: p.options,
@@ -240,25 +229,8 @@ function state_(me) {
       };
     }).reverse(),
     // Only pools this viewer can see, so a private pool never leaks through a total.
-    standings: standings_(members, visible, picks),
-    tabs: Object.keys(tabs).filter(function (id) { return tabs[id]; })
-      .map(function (id) { return { memberId: id, cents: tabs[id] }; })
-      .sort(function (a, b) { return b.cents - a.cents; })
+    standings: standings_(members, visible, picks)
   };
-}
-
-function allTransfers_(pools, picks) {
-  var byPool = groupBy_(picks, 'poolId');
-  return pools.reduce(function (all, p) { return all.concat(transfersFor_(p, byPool[p.id] || [])); }, []);
-}
-
-function netByMember_(transfers) {
-  var net = {};
-  transfers.forEach(function (t) {
-    net[t.to] = (net[t.to] || 0) + t.cents;
-    net[t.from] = (net[t.from] || 0) - t.cents;
-  });
-  return net;
 }
 
 /** Everyone with at least one settled call in these pools, best first. */
@@ -267,7 +239,7 @@ function standings_(members, pools, picks) {
   members.forEach(function (m) { stats[m.id] = { id: m.id, net: 0, right: 0, calls: 0 }; });
   pools.forEach(function (pool) {
     if (pool.status !== 'settled') return;
-    var net = netByMember_(transfersFor_(pool, byPool[pool.id] || []));
+    var net = netFor_(pool, byPool[pool.id] || []);
     (byPool[pool.id] || []).forEach(function (p) {
       var s = stats[p.memberId];
       if (!s) return;
@@ -343,13 +315,12 @@ function text_(value, max, required) {
   return s;
 }
 
-/** Whole units in, hundredths out. */
-function units_(value) {
+function points_(value) {
   var n = Number(value);
   if (n < 0 || Math.floor(n) !== n || !(n <= STAKE_LIMIT)) {
     fail_('Wagers are whole numbers from 0 to ' + STAKE_LIMIT + '.');
   }
-  return n * 100;
+  return n;
 }
 
 function optionOf_(pool, i) {

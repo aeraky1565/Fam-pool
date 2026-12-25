@@ -168,13 +168,9 @@ var BOOT = <?!= boot ?>;
   }
 
   /* ---------- formatting ---------- */
-  function amount(cents) {
-    var n = Math.abs(cents) / 100;
-    var s = n.toLocaleString(undefined, { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
-    return /^[a-z]/i.test(S.unit) ? s + ' ' + S.unit : S.unit + s;
-  }
-  function signed(cents) { return (cents > 0 ? '+' : cents < 0 ? '−' : '') + amount(cents); }
-  function tone(cents) { return 'num ' + (cents > 0 ? 'up' : cents < 0 ? 'down' : ''); }
+  function amount(n) { return Math.abs(n) + (Math.abs(n) === 1 ? ' pt' : ' pts'); }
+  function signed(n) { return (n > 0 ? '+' : n < 0 ? '−' : '') + amount(n); }
+  function tone(n) { return 'num ' + (n > 0 ? 'up' : n < 0 ? 'down' : ''); }
   function person(id) { return S.members.find(function (m) { return m.id === id; }) || { id: id, name: 'Someone' }; }
   function name(id) { return id === S.me.id ? 'You' : person(id).name; }
   function byline(id) { return id === S.me.id ? 'you' : person(id).name; }
@@ -250,7 +246,7 @@ var BOOT = <?!= boot ?>;
     attrs['aria-pressed'] = String(chosen === i);
     attrs.onclick = function () {
       var mine = myPick(p), d = drafts[p.id];
-      drafts[p.id] = { option: i, stake: d ? d.stake : mine && mine.stake ? String(mine.stake / 100) : '' };
+      drafts[p.id] = { option: i, stake: d ? d.stake : mine && mine.stake ? String(mine.stake) : '' };
       draw();
     };
     return h('button', attrs, inner);
@@ -259,13 +255,13 @@ var BOOT = <?!= boot ?>;
   function slip(p, d, mine) {
     var hint = h('p', { class: 'soft', 'aria-live': 'polite' });
     function update() {
-      var stake = Math.round(Number(d.stake || 0) * 100);
+      var stake = Number(d.stake || 0);
       var rest = p.picks.filter(function (k) { return k.memberId !== S.me.id; });
       var against = 0, same = 0;
       rest.forEach(function (k) { if (k.option === d.option) same += k.stake; else against += k.stake; });
-      hint.textContent = !(stake > 0) ? 'Leave the wager empty to just vote.'
-        : against ? 'As it stands, you would win ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
-        : 'Nobody has wagered against this yet. If nobody does, you get your wager back.';
+      hint.textContent = !(stake > 0) ? 'Leave points empty to just vote.'
+        : against ? 'As it stands, you would win about ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
+        : 'Nobody has wagered against this yet. If nobody does, you get your points back.';
     }
     update();
     var votesOnly = p.maxStake === 0;
@@ -274,8 +270,8 @@ var BOOT = <?!= boot ?>;
       tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0) }, 'Your pick is in', function () { delete drafts[p.id]; });
     } },
       h('div', { class: 'stake' },
-        !votesOnly && h('div', { class: 'field' }, h('label', { for: 'w' + p.id }, 'Wager (' + S.unit + ')'),
-          h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? 100000 : p.maxStake / 100,
+        !votesOnly && h('div', { class: 'field' }, h('label', { for: 'w' + p.id }, 'Points'),
+          h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? S.stakeLimit : p.maxStake,
             placeholder: '0', value: d.stake, oninput: function (e) { d.stake = e.target.value; update(); } })),
         h('button', { class: 'btn go' }, mine ? 'Change my pick' : 'Place my pick'),
         h('button', { class: 'btn', type: 'button', onclick: function () { delete drafts[p.id]; draw(); } }, 'Cancel')),
@@ -317,7 +313,7 @@ var BOOT = <?!= boot ?>;
     var title = h('input', { id: 'pt', maxlength: 140, required: true, placeholder: 'Will it snow by Friday?' });
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
-    var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: 100000, step: 1, placeholder: 'No limit' });
+    var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: S.stakeLimit, step: 1, placeholder: String(S.stakeLimit) });
     var people = memberChecks([]);
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
@@ -329,7 +325,7 @@ var BOOT = <?!= boot ?>;
       h('fieldset', {}, h('legend', {}, 'Possible outcomes'), list, add),
       field('pw', 'Who can see it and vote?', who), pickBox,
       field('pc', 'Picks close (optional)', closes),
-      field('pl', 'Most anyone can wager, in ' + S.unit + ' (0 for votes only)', limit),
+      field('pl', 'Most points per person (0 for votes only)', limit),
       field('pd', 'Fine print (optional)', details)
     ], function () {
       return act('createPool', {
@@ -374,23 +370,9 @@ var BOOT = <?!= boot ?>;
             h('span', { class: tone(s.net) }, signed(s.net)));
         }))
       : h('section', { class: 'card' }, h('p', {}, 'Standings start once the first bet has a result.'));
-    return [h('h2', {}, 'Who owes you, and who you owe'),
-      S.tabs.length
-        ? h('section', { class: 'card rows' }, S.tabs.map(function (t) {
-            var them = person(t.memberId).name;
-            return h('div', { class: 'row' },
-              h('span', {}, t.cents > 0 ? them + ' owes you ' : 'You owe ' + them + ' ', h('span', { class: tone(t.cents) }, amount(t.cents))),
-              t.cents > 0 && h('button', { class: 'btn small', onclick: function () { paidDialog(t, them); } }, 'Mark as paid'));
-          }))
-        : h('section', { class: 'card' }, h('p', {}, 'You are all square.')),
-      h('h2', {}, 'Standings'), list,
+    return [h('h2', {}, 'Standings'), list,
       S.standings.length > 0 && h('p', { class: 'soft' }, 'Counts only bets you can see, so others may see different totals.')];
   }
-  function paidDialog(t, them) {
-    dialog('Did ' + them + ' pay you ' + amount(t.cents) + '?', 'Mark as paid', [h('p', {}, 'This clears the balance between you. It cannot be undone here.')],
-      function () { return act('markPaid', { memberId: t.memberId, cents: t.cents }, 'Marked as paid'); });
-  }
-
   /* ---------- people ---------- */
   function peopleView() {
     return [

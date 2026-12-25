@@ -1,15 +1,15 @@
 # Family Pool
 
 A private Google Apps Script web app where family members post bets, vote, and
-optionally wager. Bets go to everyone by default, or to a saved group or
-hand-picked people. The app keeps score only; it never moves money.
+optionally wager a few points. Bets go to everyone by default, or to a saved group or
+hand-picked people. Points are just for
+bragging rights: there is no money or payment anywhere.
 
 ## How it works
 
-- **Payouts:** losing wagers are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all wagers are returned. A vote with no wager counts toward your record only.
+- **Points:** wager 0 to 100 whole points on a bet. Losing points are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all points are returned. A vote with no wager counts toward your record only.
 - **Results:** the person who posted a bet enters the result. Only an admin can correct it afterwards.
 - **Privacy:** people outside a group bet never receive it, including admins. The owner of the spreadsheet can still open the raw data.
-- **Paying up:** Standings shows who owes whom. Only the person who is owed can mark it paid.
 
 ## Why there are two scripts
 
@@ -34,20 +34,19 @@ At [script.google.com](https://script.google.com), using the account that will o
 
 Do not share either script project or the spreadsheet: anyone who can open them can read `AUTH_SECRET` or edit the data.
 
-Optional main app property: `UNIT`. The default is `pts`; set it to `$` to keep score in dollars.
-
 To publish code changes, use Deploy > Manage deployments > Edit > New version, which keeps the URL the same.
 
 ## The spreadsheet
 
 `Family Pool data` is the app's only database. Its **Summary** tab is a plain-English
-report of every bet, pick, balance and standing, **private group bets included**, so keep
+report of every bet, pick and standing, **private group bets included**, so keep
 the sheet to yourself. The tab is rebuilt after every change made in the app, and anything
 typed there is overwritten. The other tabs are the raw data the app reads; if you edit
 those by hand, run `setup` again to refresh the Summary.
 
 ## Good to know
 
+- To allow bigger wagers, change `STAKE_LIMIT` at the top of `Code.gs`.
 - To make someone else an admin, set `admin` to `true` for them in the `Members` tab.
 - If Google shows "unable to open the file" or uses the wrong account, the person is probably signed in to several Google accounts. A private window with one account fixes it.
 - To sign everyone out, change `AUTH_SECRET` to the same new value in both projects.
@@ -59,6 +58,7 @@ No packages to install; needs Node 22 or later.
 ```
 node --test dev/server.test.js   # rules, permissions, sign-in
 node dev/preview.js              # try it at http://localhost:8080 as any family member
+node dev/mockup.js mockup.html    # the same app as one clickable page, no server
 ```
 
-Both run the real scripts against small stand-ins for Google's services.
+All three run the real scripts against small stand-ins for Google's services.

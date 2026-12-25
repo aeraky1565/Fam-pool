@@ -35,8 +35,8 @@ test('only intended functions are public', () => {
   assert.equal(f.ctx.setup(), undefined);
 });
 
-test('payout is proportional, conserved to the cent, and visible in tabs', () => {
-  const { t, id, must, no, pool } = setup();
+test('payout is proportional, in whole points, and always adds up', () => {
+  const { f, t, id, must, pool } = setup();
   const p = pool('mom');
   must(t.mom, 'pick', { poolId: p, option: 0, stake: 10 });
   must(t.dad, 'pick', { poolId: p, option: 0, stake: 20 });
@@ -44,25 +44,23 @@ test('payout is proportional, conserved to the cent, and visible in tabs', () =>
   must(t.ben, 'pick', { poolId: p, option: 1, stake: 5 });
   must(t.ben, 'pick', { poolId: p, option: 0, stake: 0 }); // changed their mind, vote only
   const s = must(t.mom, 'settlePool', { poolId: p, outcome: 0 });
-  const net = Object.fromEntries(s.standings.map(x => [x.id, x.net]));
-  assert.deepEqual(net, { [id.mom]: 333, [id.dad]: 667, [id.ana]: -1000, [id.ben]: 0 });
-  assert.deepEqual(must(t.ana, 'state').tabs, [{ memberId: id.mom, cents: -333 }, { memberId: id.dad, cents: -667 }]);
-  no(t.ana, 'markPaid', { memberId: id.mom, cents: 333 });
-  no(t.mom, 'markPaid', { memberId: id.ana, cents: 1 }, /changed/);
-  assert.deepEqual(must(t.mom, 'markPaid', { memberId: id.ana, cents: 333 }).tabs, []);
-  assert.equal(must(t.ana, 'state').tabs.length, 1);
+  assert.deepEqual(Object.fromEntries(s.standings.map(x => [x.id, x.net])), { [id.mom]: 3, [id.dad]: 7, [id.ana]: -10, [id.ben]: 0 });
+  // Many one-point losers must not all feed the biggest winner.
+  const pk = (memberId, option, stake) => ({ memberId, option, stake });
+  const net = f.ctx.netFor_({ status: 'settled', outcome: 0 }, [pk('a', 0, 2), pk('b', 0, 1), pk('c', 1, 1), pk('d', 1, 1), pk('e', 1, 1)]);
+  assert.deepEqual({ ...net }, { a: 2, b: 1, c: -1, d: -1, e: -1 });
 });
 
 test('no winner, no opponent, or void: nobody owes', () => {
   const { t, must, pool } = setup();
   const a = pool('mom'); must(t.dad, 'pick', { poolId: a, option: 0, stake: 9 });
-  assert.deepEqual(must(t.mom, 'settlePool', { poolId: a, outcome: 1 }).tabs, []);
+  assert.ok(must(t.mom, 'settlePool', { poolId: a, outcome: 1 }).standings.every(x => x.net === 0));
   must(t.mom, 'settlePool', { poolId: a, outcome: 0 });
-  assert.deepEqual(must(t.dad, 'state').tabs, []);
+  assert.ok(must(t.dad, 'state').standings.every(x => x.net === 0));
   const b = pool('mom');
   must(t.dad, 'pick', { poolId: b, option: 0, stake: 9 }); must(t.ana, 'pick', { poolId: b, option: 1, stake: 9 });
   must(t.mom, 'voidPool', { poolId: b });
-  assert.deepEqual(must(t.dad, 'state').tabs, []);
+  assert.ok(must(t.dad, 'state').standings.every(x => x.net === 0));
 });
 
 test('subgroup pools are invisible and untouchable outside the group, admin included', () => {
@@ -78,7 +76,7 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
   }
   must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
   const s = must(t.mom, 'state');
-  assert.deepEqual([s.pools, s.groups, s.standings, s.tabs], [[], [], [], []]);
+  assert.deepEqual([s.pools, s.groups, s.standings], [[], [], []]);
   no(t.ana, 'deleteGroup', { id: g.id });
   // Deleting the group does not change who is in an existing pool.
   must(t.dad, 'deleteGroup', { id: g.id });
@@ -91,7 +89,7 @@ test('closing, limits and permissions', () => {
   const { f, t, id, must, no, pool } = setup();
   const p = pool('dad', { maxStake: 5, closesAt: new Date(Date.now() + 60000).toISOString() });
   no(t.ana, 'pick', { poolId: p, option: 0, stake: 6 }, /limit/);
-  for (const stake of [-1, 1.5, 'x', Infinity]) no(t.ana, 'pick', { poolId: p, option: 0, stake });
+  for (const stake of [-1, 1.5, 101, 'x', Infinity]) no(t.ana, 'pick', { poolId: p, option: 0, stake });
   for (const option of [2, -1, '0', 'length']) no(t.ana, 'pick', { poolId: p, option, stake: 1 });
   no(t.ana, 'closePool', { poolId: p }); no(t.ana, 'settlePool', { poolId: p, outcome: 0 });
   const pools = f.books.b.getSheetByName('Pools').rows;
@@ -121,16 +119,14 @@ test('Summary tab reports every bet in plain English and cannot break a save', (
   const { f, t, id, must, pool } = setup();
   const sheet = f.books.b.getSheetByName('Summary');
   const has = row => assert.ok(sheet.rows.some(r => row.every((v, i) => r[i] === v)), JSON.stringify(row) + ' missing');
-  has(['Everyone is square']); has(['No bets yet']);
+  has(['No results yet']); has(['No bets yet']);
   const p = pool('dad', { title: '=SECRET()', members: [id.ana] });
   has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Open', '', 'No votes yet']);
   must(t.dad, 'pick', { poolId: p, option: 0, stake: 5 });
   must(t.ana, 'pick', { poolId: p, option: 1, stake: 7 });
   must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
-  has(['Ana', 'Dad', 7]); has(['Dad', 7, 1, 1]); has(['Ana', -7, 0, 1]);
+  has(['Dad', 7, 1, 1]); has(['Ana', -7, 0, 1]);
   has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Settled by Dad', 'Yes', 'Ana', 'No', 7, -7]);
-  must(t.dad, 'markPaid', { memberId: id.ana, cents: 700 });
-  has(['Everyone is square']);
   assert.equal(must(t.mom, 'state').pools.length, 0);
   const log = console.error; console.error = () => {};
   sheet.clear = () => { throw new Error('boom'); };
