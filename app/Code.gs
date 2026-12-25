@@ -40,6 +40,7 @@ function setup() {
       var email = Session.getEffectiveUser().getEmail();
       insert_('Members', { id: newId_(), name: email.split('@')[0], email: email, admin: true, active: true });
     }
+    refreshSummary_();
   });
 }
 
@@ -65,6 +66,7 @@ function api(token, action, input) {
       data: withLock_(function () {
         var me = session_(token);
         ACTIONS[action](me, input);
+        refreshSummary_();
         return state_(me);
       })
     };
@@ -210,22 +212,6 @@ function state_(me) {
   var visible = pools.filter(function (p) { return canSee_(p, me.id); });
   var byPool = groupBy_(picks, 'poolId');
 
-  // Standings use only pools this viewer can see, so a private pool never leaks through a total.
-  var stats = {};
-  members.forEach(function (m) { stats[m.id] = { id: m.id, net: 0, right: 0, calls: 0 }; });
-  visible.forEach(function (pool) {
-    if (pool.status !== 'settled') return;
-    (byPool[pool.id] || []).forEach(function (p) {
-      if (!stats[p.memberId]) return;
-      stats[p.memberId].calls++;
-      if (p.option === pool.outcome) stats[p.memberId].right++;
-    });
-    transfersFor_(pool, byPool[pool.id] || []).forEach(function (t) {
-      if (stats[t.from]) stats[t.from].net -= t.cents;
-      if (stats[t.to]) stats[t.to].net += t.cents;
-    });
-  });
-
   var tabs = tabsFor_(me.id, transfers, read_('Payments'));
   return {
     unit: PropertiesService.getScriptProperties().getProperty('UNIT') || 'pts',
@@ -239,11 +225,7 @@ function state_(me) {
       return { id: g.id, name: g.name, members: g.members, mine: g.creatorId === me.id };
     }),
     pools: visible.map(function (p) {
-      var mine = {};
-      transfersFor_(p, byPool[p.id] || []).forEach(function (t) {
-        mine[t.to] = (mine[t.to] || 0) + t.cents;
-        mine[t.from] = (mine[t.from] || 0) - t.cents;
-      });
+      var mine = netByMember_(transfersFor_(p, byPool[p.id] || []));
       var done = p.status === 'settled' || p.status === 'void';
       return {
         id: p.id, title: p.title, details: p.details, options: p.options,
@@ -257,8 +239,8 @@ function state_(me) {
         })
       };
     }).reverse(),
-    standings: members.map(function (m) { return stats[m.id]; }).filter(function (s) { return s.calls; })
-      .sort(function (a, b) { return b.net - a.net || b.right - a.right; }),
+    // Only pools this viewer can see, so a private pool never leaks through a total.
+    standings: standings_(members, visible, picks),
     tabs: Object.keys(tabs).filter(function (id) { return tabs[id]; })
       .map(function (id) { return { memberId: id, cents: tabs[id] }; })
       .sort(function (a, b) { return b.cents - a.cents; })
@@ -268,6 +250,34 @@ function state_(me) {
 function allTransfers_(pools, picks) {
   var byPool = groupBy_(picks, 'poolId');
   return pools.reduce(function (all, p) { return all.concat(transfersFor_(p, byPool[p.id] || [])); }, []);
+}
+
+function netByMember_(transfers) {
+  var net = {};
+  transfers.forEach(function (t) {
+    net[t.to] = (net[t.to] || 0) + t.cents;
+    net[t.from] = (net[t.from] || 0) - t.cents;
+  });
+  return net;
+}
+
+/** Everyone with at least one settled call in these pools, best first. */
+function standings_(members, pools, picks) {
+  var stats = {}, byPool = groupBy_(picks, 'poolId');
+  members.forEach(function (m) { stats[m.id] = { id: m.id, net: 0, right: 0, calls: 0 }; });
+  pools.forEach(function (pool) {
+    if (pool.status !== 'settled') return;
+    var net = netByMember_(transfersFor_(pool, byPool[pool.id] || []));
+    (byPool[pool.id] || []).forEach(function (p) {
+      var s = stats[p.memberId];
+      if (!s) return;
+      s.calls++;
+      if (p.option === pool.outcome) s.right++;
+      s.net += net[p.memberId] || 0;
+    });
+  });
+  return members.map(function (m) { return stats[m.id]; }).filter(function (s) { return s.calls; })
+    .sort(function (a, b) { return b.net - a.net || b.right - a.right; });
 }
 
 /* ---------- sign-in ---------- */

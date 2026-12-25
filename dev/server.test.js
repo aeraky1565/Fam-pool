@@ -116,3 +116,24 @@ test('text that looks like formulas, numbers or dates survives storage', () => {
   const p = must(t.dad, 'state').pools[0];
   assert.equal(p.title, '=1+1'); assert.deepEqual(p.options, ['007', '1/2']);
 });
+
+test('Summary tab reports every bet in plain English and cannot break a save', () => {
+  const { f, t, id, must, pool } = setup();
+  const sheet = f.books.b.getSheetByName('Summary');
+  const has = row => assert.ok(sheet.rows.some(r => row.every((v, i) => r[i] === v)), JSON.stringify(row) + ' missing');
+  has(['Everyone is square']); has(['No bets yet']);
+  const p = pool('dad', { title: '=SECRET()', members: [id.ana] });
+  has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Open', '', 'No votes yet']);
+  must(t.dad, 'pick', { poolId: p, option: 0, stake: 5 });
+  must(t.ana, 'pick', { poolId: p, option: 1, stake: 7 });
+  must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
+  has(['Ana', 'Dad', 7]); has(['Dad', 7, 1, 1]); has(['Ana', -7, 0, 1]);
+  has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Settled by Dad', 'Yes', 'Ana', 'No', 7, -7]);
+  must(t.dad, 'markPaid', { memberId: id.ana, cents: 700 });
+  has(['Everyone is square']);
+  assert.equal(must(t.mom, 'state').pools.length, 0);
+  const log = console.error; console.error = () => {};
+  sheet.clear = () => { throw new Error('boom'); };
+  try { pool('mom'); } finally { console.error = log; }
+  assert.equal(must(t.ben, 'state').pools.length, 1);
+});

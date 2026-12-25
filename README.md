@@ -22,7 +22,7 @@ signed, single-use ticket to `app/`, which runs as you and keeps the spreadsheet
 
 At [script.google.com](https://script.google.com), using the account that will own the pool:
 
-1. **Create the main app.** New project named `Family Pool`. Add the files from `app/`: `Code.gs`, `Logic.gs` and `Index.html`. In Project Settings, turn on "Show appsscript.json" and paste that file too.
+1. **Create the main app.** New project named `Family Pool`. Add the files from `app/`: `Code.gs`, `Logic.gs`, `Summary.gs` and `Index.html`. In Project Settings, turn on "Show appsscript.json" and paste that file too.
 2. **Run `setup`** from the editor and approve access. It creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties.
 3. **Deploy** > New deployment > Web app. Execute as **Me**, access **Anyone with a Google account**. Copy the `/exec` URL.
 4. **Create the gate.** Second project named `Family Pool sign-in`, with both files from `gate/`. Add two script properties:
@@ -37,6 +37,14 @@ Do not share either script project or the spreadsheet: anyone who can open them 
 Optional main app property: `UNIT`. The default is `pts`; set it to `$` to keep score in dollars.
 
 To publish code changes, use Deploy > Manage deployments > Edit > New version, which keeps the URL the same.
+
+## The spreadsheet
+
+`Family Pool data` is the app's only database. Its **Summary** tab is a plain-English
+report of every bet, pick, balance and standing, **private group bets included**, so keep
+the sheet to yourself. The tab is rebuilt after every change made in the app, and anything
+typed there is overwritten. The other tabs are the raw data the app reads; if you edit
+those by hand, run `setup` again to refresh the Summary.
 
 ## Good to know
 

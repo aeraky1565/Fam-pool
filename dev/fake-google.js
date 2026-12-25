@@ -17,7 +17,11 @@ function load(dir, opts = {}) {
       appendRow(r) { rows.push(r.map(cell)); },
       deleteRow(n) { rows.splice(n - 1, 1); },
       getDataRange: () => ({ getValues: () => rows.map(r => r.slice()) }),
-      getRange: (r) => ({ setValues([v]) { rows[r - 1] = v.map(cell); } })
+      clear() { rows.length = 0; },
+      getRange: (r, c, nr, nc) => {
+        const fits = v => { if (v.length !== nr || v.some(x => x.length !== nc)) throw new Error('Range size mismatch'); };
+        return { setValues(v) { fits(v); v.forEach((x, i) => { rows[r - 1 + i] = x.map(cell); }); }, setFontWeights: fits };
+      }
     };
   };
   const web = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
@@ -28,6 +32,7 @@ function load(dir, opts = {}) {
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put(k, v) { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: {
+      getScriptTimeZone: () => 'UTC',
       getActiveUser: () => ({ getEmail: () => opts.visitor || '' }),
       getEffectiveUser: () => ({ getEmail: () => opts.owner || '' })
     },
@@ -37,6 +42,7 @@ function load(dir, opts = {}) {
       openById: id => books[id]
     },
     Utilities: {
+      formatDate: d => d.toISOString(),
       getUuid: () => crypto.randomUUID(),
       base64EncodeWebSafe: web,
       base64DecodeWebSafe: s => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64'),
