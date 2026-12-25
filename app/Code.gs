@@ -211,8 +211,9 @@ function state_(me) {
       if (me.admin) out.email = m.email;
       return out;
     }),
-    groups: read_('Groups').filter(function (g) { return inGroup_(g, me.id); }).map(function (g) {
-      return { id: g.id, name: g.name, members: g.members, mine: g.creatorId === me.id };
+    // Admins see every group and its members, but not the bets inside groups they are not in.
+    groups: read_('Groups').filter(function (g) { return me.admin || inGroup_(g, me.id); }).map(function (g) {
+      return { id: g.id, name: g.name, members: g.members, mine: g.creatorId === me.id, inIt: inGroup_(g, me.id) };
     }),
     pools: visible.map(function (p) {
       var mine = netFor_(p, byPool[p.id] || []);

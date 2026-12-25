@@ -77,7 +77,11 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
   }
   settle(t.dad, { poolId: p, outcome: 0 });
   const s = must(t.mom, 'state');
-  assert.deepEqual([s.pools, s.groups, s.standings], [[], [], []]);
+  assert.deepEqual([s.pools, s.standings], [[], []]);
+  // An admin sees the group and its members, but cannot change it. Other outsiders see nothing.
+  assert.deepEqual(s.groups, [{ id: g.id, name: 'Surprise', members: [id.dad, id.ana], mine: false, inIt: false }]);
+  assert.deepEqual(must(t.ben, 'state').groups, []);
+  no(t.mom, 'saveGroup', { id: g.id, name: 'x', members: [id.ben] }); no(t.mom, 'deleteGroup', { id: g.id });
   no(t.ana, 'deleteGroup', { id: g.id });
   // Deleting the group does not change who is in an existing pool.
   must(t.dad, 'deleteGroup', { id: g.id });

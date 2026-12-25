@@ -10,7 +10,7 @@ bragging rights: there is no money or payment anywhere.
 - **Points:** wager 0 to 100 whole points on a bet. Losing points are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all points are returned. A vote with no wager counts toward your record only.
 - **Secret ballot:** picks and wagers stay hidden until voting closes, even from the poster and admins. Until then people see only who has voted and the total points. The poster can choose to show picks as they come in instead.
 - **Results:** the person who posted a bet closes voting, then enters the result. Only an admin can correct it afterwards.
-- **Privacy:** people outside a group bet never receive it, including admins. The owner of the spreadsheet can still open the raw data.
+- **Privacy:** people outside a group bet never receive it, including admins. Admins can see every group's name and members, but only its creator can change it. The owner of the spreadsheet can still open the raw data.
 
 ## Why there are two scripts
 

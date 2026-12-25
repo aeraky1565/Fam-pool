@@ -340,7 +340,7 @@ var BOOT = <?!= boot ?>;
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
       h('option', { value: '*' }, 'Everyone'),
-      S.groups.map(function (g) { return h('option', { value: g.id }, g.name); }),
+      S.groups.filter(function (g) { return g.inIt; }).map(function (g) { return h('option', { value: g.id }, g.name); }),
       h('option', { value: 'some' }, 'Pick people…'));
     dialog('Post a bet', 'Post it', [
       field('pt', 'What is the bet?', title),
@@ -399,15 +399,21 @@ var BOOT = <?!= boot ?>;
       S.standings.length > 0 && h('p', { class: 'soft' }, 'Counts only bets you can see, so others may see different totals.')];
   }
   /* ---------- people ---------- */
+  function groupList(groups) {
+    return h('section', { class: 'card rows' }, groups.map(function (g) {
+      return h('div', { class: 'row' }, h('div', {}, h('b', {}, g.name), h('div', { class: 'soft' }, g.members.map(name).join(', '))),
+        g.mine && h('button', { class: 'btn small', onclick: function () { groupDialog(g); } }, 'Edit'));
+    }));
+  }
+
   function peopleView() {
+    var mine = S.groups.filter(function (g) { return g.inIt; }), rest = S.groups.filter(function (g) { return !g.inIt; });
     return [
       h('div', { class: 'row' }, h('h2', {}, 'Your groups'), h('button', { class: 'btn small', onclick: function () { groupDialog(); } }, 'New group')),
-      S.groups.length
-        ? h('section', { class: 'card rows' }, S.groups.map(function (g) {
-            return h('div', { class: 'row' }, h('div', {}, h('b', {}, g.name), h('div', { class: 'soft' }, g.members.map(name).join(', '))),
-              g.mine && h('button', { class: 'btn small', onclick: function () { groupDialog(g); } }, 'Edit'));
-          }))
+      mine.length ? groupList(mine)
         : h('section', { class: 'card' }, h('p', {}, 'Make a group to post bets only some of the family can see, like the cousins or the parents.')),
+      rest.length > 0 && [h('h2', {}, 'Other groups'), groupList(rest),
+        h('p', { class: 'soft' }, 'You see these because you are an admin. Their bets stay private to the people in them.')],
       h('div', { class: 'row' }, h('h2', {}, 'Family'), S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(); } }, 'Add someone')),
       h('section', { class: 'card rows' }, S.members.filter(function (m) { return m.active || S.me.admin; }).map(function (m) {
         return h('div', { class: 'row' },
@@ -424,6 +430,7 @@ var BOOT = <?!= boot ?>;
     dialog(g ? 'Edit group' : 'New group', 'Save group', [
       field('gn', 'Name', n),
       h('fieldset', {}, h('legend', {}, 'Who is in it, besides you?'), people.el),
+      !S.me.admin && h('p', { class: 'soft' }, 'Admins can see this group and who is in it, but not its bets.'),
       g && h('p', { class: 'soft' }, 'Changes apply to new bets. Bets already posted keep the same people.'),
       g && h('label', { class: 'check' }, del, 'Delete this group')
     ], function () {
