@@ -183,7 +183,11 @@ var BOOT = <?!= boot ?>;
 
   /* ---------- pools ---------- */
   function myPick(p) { return p.picks.find(function (k) { return k.memberId === S.me.id; }); }
-  function pot(p) { return p.picks.reduce(function (a, k) { return a + k.stake; }, 0); }
+  function waitingOn(p) {
+    return S.members.filter(function (m) {
+      return m.active && (p.audience === '*' || p.audience.indexOf(m.id) !== -1) && !p.picks.some(function (k) { return k.memberId === m.id; });
+    }).map(function (m) { return name(m.id); });
+  }
 
   function poolsView() {
     var open = S.pools.filter(function (p) { return p.status === 'open'; });
@@ -209,11 +213,12 @@ var BOOT = <?!= boot ?>;
   }
 
   function card(p) {
-    var mine = myPick(p), total = pot(p), open = p.status === 'open', d = drafts[p.id];
+    var mine = myPick(p), total = p.pot, open = p.status === 'open', d = drafts[p.id];
     var chosen = d ? d.option : mine ? mine.option : -1;
     var meta = [p.creatorId === S.me.id ? 'Posted by you' : 'Posted by ' + name(p.creatorId),
       p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ')];
     if (open) meta.push(p.closesAt ? 'Closes ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you close it' : name(p.creatorId) + ' closes it'));
+    if (open) meta.push(p.secret ? 'Secret ballot' : 'Open ballot');
     if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Limit ' + amount(p.maxStake) : 'Votes only');
 
     return h('article', { class: 'card' },
@@ -223,6 +228,10 @@ var BOOT = <?!= boot ?>;
       h('div', { class: 'row' },
         h('span', { class: 'soft' }, plural(p.picks.length, 'vote') + (total ? ' · ' + amount(total) + ' in the pot' : '')),
         p.status === 'settled' && mine && mine.stake > 0 && h('span', { class: tone(mine.net) }, mine.net ? signed(mine.net) : 'Wager returned')),
+      p.secret && h('p', { class: 'soft' },
+        p.picks.length > 0 && 'Voted: ' + p.picks.map(function (k) { return name(k.memberId); }).join(', ') + '. ',
+        waitingOn(p).length > 0 && 'Still to vote: ' + waitingOn(p).join(', ') + '. ',
+        'Picks are revealed when voting closes.'),
       p.status === 'void' && h('p', { class: 'soft' }, 'Called off by ' + byline(p.settledBy) + '. All wagers returned.'),
       p.status === 'settled' && h('p', { class: 'soft' }, 'Result entered by ' + byline(p.settledBy) + ', ' + when(p.settledAt)),
       open && d && slip(p, d, mine),
@@ -231,13 +240,13 @@ var BOOT = <?!= boot ?>;
 
   function option(p, label, i, chosen, open) {
     var here = p.picks.filter(function (k) { return k.option === i; });
-    var share = p.picks.length ? here.length / p.picks.length * 100 : 0;
+    var share = !p.secret && p.picks.length ? here.length / p.picks.length * 100 : 0;
     var settled = p.status === 'settled';
     var cls = 'opt' + (settled ? (p.outcome === i ? ' won' : ' lost') : '');
     var inner = [
       h('span', { class: 'bar', style: { width: share + '%' } }), ball(i),
       h('b', {}, label),
-      h('span', { class: 'num' }, settled && p.outcome === i ? 'Winner' : here.length || ''),
+      h('span', { class: 'num' }, settled && p.outcome === i ? 'Winner' : p.secret ? '' : here.length || ''),
       here.length > 0 && h('span', { class: 'who' }, here.map(function (k) { return name(k.memberId) + (k.stake ? ' ' + amount(k.stake) : ''); }).join(', '))
     ];
     var attrs = { class: cls, style: { '--ball': BALLS[i] } };
@@ -260,6 +269,7 @@ var BOOT = <?!= boot ?>;
       var against = 0, same = 0;
       rest.forEach(function (k) { if (k.option === d.option) same += k.stake; else against += k.stake; });
       hint.textContent = !(stake > 0) ? 'Leave points empty to just vote.'
+        : p.secret ? 'You could lose ' + amount(stake) + '. What you could win stays hidden until picks close.'
         : against ? 'As it stands, you would win about ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
         : 'Nobody has wagered against this yet. If nobody does, you get your points back.';
     }
@@ -281,8 +291,20 @@ var BOOT = <?!= boot ?>;
   function manage(p) {
     var done = p.status === 'settled' || p.status === 'void';
     return h('div', { class: 'actions' },
-      h('button', { class: 'btn small', onclick: function () { settleDialog(p); } }, done ? 'Correct the result' : 'Enter the result'),
-      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { tap('closePool', { poolId: p.id }, 'Picks are closed'); } }, 'Close picks now'));
+      p.status !== 'open' && h('button', { class: 'btn small', onclick: function () { settleDialog(p); } }, done ? 'Correct the result' : 'Enter the result'),
+      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { closeDialog(p); } }, p.secret ? 'Close and reveal picks' : 'Close picks'),
+      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { voidDialog(p); } }, 'Call it off'));
+  }
+
+  function closeDialog(p) {
+    var left = waitingOn(p);
+    dialog(p.secret ? 'Close voting and reveal every pick?' : 'Close voting?', p.secret ? 'Close and reveal' : 'Close picks', [
+      h('p', {}, (left.length ? 'Still to vote: ' + left.join(', ') + '. ' : 'Everyone has voted. ') + 'Voting cannot be reopened.')
+    ], function () { return act('closePool', { poolId: p.id }, p.secret ? 'The picks are in the open' : 'Picks are closed'); });
+  }
+  function voidDialog(p) {
+    dialog('Call this bet off?', 'Call it off', [h('p', {}, 'Voting stops, any secret picks are shown, and all points go back.')],
+      function () { return act('voidPool', { poolId: p.id }, 'Bet called off'); });
   }
 
   function settleDialog(p) {
@@ -314,7 +336,7 @@ var BOOT = <?!= boot ?>;
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
     var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: S.stakeLimit, step: 1, placeholder: String(S.stakeLimit) });
-    var people = memberChecks([]);
+    var people = memberChecks([]), show = h('input', { type: 'checkbox', id: 'ps' });
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
       h('option', { value: '*' }, 'Everyone'),
@@ -324,6 +346,8 @@ var BOOT = <?!= boot ?>;
       field('pt', 'What is the bet?', title),
       h('fieldset', {}, h('legend', {}, 'Possible outcomes'), list, add),
       field('pw', 'Who can see it and vote?', who), pickBox,
+      h('div', { class: 'field' }, h('label', { class: 'check' }, show, 'Show picks as they come in'),
+        h('p', { class: 'soft' }, 'Leave this off for a secret ballot: picks stay hidden, even from you, until voting closes.')),
       field('pc', 'Picks close (optional)', closes),
       field('pl', 'Most points per person (0 for votes only)', limit),
       field('pd', 'Fine print (optional)', details)
@@ -332,6 +356,7 @@ var BOOT = <?!= boot ?>;
         title: title.value, details: details.value, options: options,
         closesAt: closes.value ? new Date(closes.value).toISOString() : '',
         maxStake: limit.value === '' ? '' : Number(limit.value),
+        showPicks: show.checked,
         groupId: who.value !== '*' && who.value !== 'some' ? who.value : '',
         members: who.value === 'some' ? people.get() : null
       }, 'Your bet is posted').then(function (ok) { if (ok) tab = 'pools'; return ok; });

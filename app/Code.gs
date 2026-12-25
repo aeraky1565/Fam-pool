@@ -9,11 +9,11 @@ var TABLES = {
   Members: ['id', 'name', 'email', 'admin', 'active'],
   Groups: ['id', 'name', 'creatorId', 'members'],
   Pools: ['id', 'title', 'details', 'options', 'audience', 'audienceName', 'creatorId', 'createdAt',
-    'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt'],
+    'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt', 'showPicks'],
   Picks: ['poolId', 'memberId', 'option', 'stake', 'at']
 };
 var NUMBERS = { option: 1, stake: 1, outcome: 1, maxStake: 1 };
-var BOOLEANS = { admin: 1, active: 1 };
+var BOOLEANS = { admin: 1, active: 1, showPicks: 1 };
 var LISTS = { members: 1, options: 1, audience: 1 };
 var SESSION_DAYS = 30;
 var STAKE_LIMIT = 100; // most points on one bet
@@ -115,7 +115,7 @@ var ACTIONS = {
       audience: audience, audienceName: audienceName, creatorId: me.id,
       createdAt: new Date().toISOString(), closesAt: closesAt,
       maxStake: input.maxStake === '' || input.maxStake == null ? '' : points_(input.maxStake),
-      status: 'open', outcome: '', settledBy: '', settledAt: ''
+      status: 'open', outcome: '', settledBy: '', settledAt: '', showPicks: input.showPicks === true
     });
   },
 
@@ -134,14 +134,15 @@ var ACTIONS = {
 
   closePool: function (me, input) {
     var pool = manage_(me, input.poolId);
-    if (pool.status !== 'open') fail_('This pool is already closed.');
+    if (!isOpen_(pool, Date.now())) fail_('Picks are already closed.');
     pool.status = 'closed';
     update_('Pools', pool);
   },
 
-  /** The poster settles. Once settled, only an admin can correct it. */
+  /** The poster settles, once picks are closed. After that, only an admin can correct it. */
   settlePool: function (me, input) {
     var pool = manage_(me, input.poolId);
+    if (isOpen_(pool, Date.now())) fail_('Close picks first, then enter the result.');
     optionOf_(pool, input.outcome);
     finish_(me, pool, 'settled', input.outcome);
   },
@@ -215,6 +216,7 @@ function state_(me) {
     }),
     pools: visible.map(function (p) {
       var mine = netFor_(p, byPool[p.id] || []);
+      var secret = isSecret_(p, now), picked = byPool[p.id] || [];
       var done = p.status === 'settled' || p.status === 'void';
       return {
         id: p.id, title: p.title, details: p.details, options: p.options,
@@ -223,7 +225,11 @@ function state_(me) {
         status: p.status === 'open' && !isOpen_(p, now) ? 'closed' : p.status,
         outcome: p.outcome, settledBy: p.settledBy, settledAt: p.settledAt,
         canManage: done ? me.admin : (me.admin || p.creatorId === me.id),
-        picks: (byPool[p.id] || []).map(function (k) {
+        secret: secret,
+        pot: picked.reduce(function (a, k) { return a + k.stake; }, 0),
+        picks: picked.map(function (k) {
+          // Others learn only that this person voted. The pick itself never leaves the server.
+          if (secret && k.memberId !== me.id) return { memberId: k.memberId };
           return { memberId: k.memberId, option: k.option, stake: k.stake, net: mine[k.memberId] || 0 };
         })
       };

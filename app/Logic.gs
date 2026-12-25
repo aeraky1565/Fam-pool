@@ -31,6 +31,9 @@ function isOpen_(pool, now) {
   return pool.status === 'open' && (!pool.closesAt || Date.parse(pool.closesAt) > now);
 }
 
+/** While voting is open, picks are secret unless the poster chose to show them. */
+function isSecret_(pool, now) { return isOpen_(pool, now) && !pool.showPicks; }
+
 function canSee_(pool, memberId) {
   return pool.audience === '*' || pool.audience.indexOf(memberId) !== -1;
 }

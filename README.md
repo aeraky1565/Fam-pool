@@ -8,7 +8,8 @@ bragging rights: there is no money or payment anywhere.
 ## How it works
 
 - **Points:** wager 0 to 100 whole points on a bet. Losing points are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all points are returned. A vote with no wager counts toward your record only.
-- **Results:** the person who posted a bet enters the result. Only an admin can correct it afterwards.
+- **Secret ballot:** picks and wagers stay hidden until voting closes, even from the poster and admins. Until then people see only who has voted and the total points. The poster can choose to show picks as they come in instead.
+- **Results:** the person who posted a bet closes voting, then enters the result. Only an admin can correct it afterwards.
 - **Privacy:** people outside a group bet never receive it, including admins. The owner of the spreadsheet can still open the raw data.
 
 ## Why there are two scripts
@@ -40,7 +41,9 @@ To publish code changes, use Deploy > Manage deployments > Edit > New version, w
 
 `Family Pool data` is the app's only database. Its **Summary** tab is a plain-English
 report of every bet, pick and standing, **private group bets included**, so keep
-the sheet to yourself. The tab is rebuilt after every change made in the app, and anything
+the sheet to yourself. Secret picks are hidden there
+while voting is open and appear at the first change after it closes, but the raw Picks tab
+always has them. The tab is rebuilt after every change made in the app, and anything
 typed there is overwritten. The other tabs are the raw data the app reads; if you edit
 those by hand, run `setup` again to refresh the Summary.
 

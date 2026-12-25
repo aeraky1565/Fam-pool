@@ -11,7 +11,8 @@ function setup() {
   for (const n of ['dad', 'ana', 'ben']) t[n] = f.signIn(n + '@gmail.com').data.token;
   for (const n in t) id[n] = must(t[n], 'state').me.id;
   const pool = (who, extra) => must(t[who], 'createPool', { title: 'Rain?', options: ['Yes', 'No'], ...extra }).pools[0].id;
-  return { f, t, id, must, no, pool };
+  const settle = (token, i) => { f.call(token, 'closePool', { poolId: i.poolId }); return must(token, 'settlePool', i); };
+  return { f, t, id, must, no, pool, settle };
 }
 
 test('sign-in: allowlist, single use, tampering, ticket is not a session', () => {
@@ -36,14 +37,14 @@ test('only intended functions are public', () => {
 });
 
 test('payout is proportional, in whole points, and always adds up', () => {
-  const { f, t, id, must, pool } = setup();
+  const { f, t, id, must, pool, settle } = setup();
   const p = pool('mom');
   must(t.mom, 'pick', { poolId: p, option: 0, stake: 10 });
   must(t.dad, 'pick', { poolId: p, option: 0, stake: 20 });
   must(t.ana, 'pick', { poolId: p, option: 1, stake: 10 });
   must(t.ben, 'pick', { poolId: p, option: 1, stake: 5 });
   must(t.ben, 'pick', { poolId: p, option: 0, stake: 0 }); // changed their mind, vote only
-  const s = must(t.mom, 'settlePool', { poolId: p, outcome: 0 });
+  const s = settle(t.mom, { poolId: p, outcome: 0 });
   assert.deepEqual(Object.fromEntries(s.standings.map(x => [x.id, x.net])), { [id.mom]: 3, [id.dad]: 7, [id.ana]: -10, [id.ben]: 0 });
   // Many one-point losers must not all feed the biggest winner.
   const pk = (memberId, option, stake) => ({ memberId, option, stake });
@@ -52,10 +53,10 @@ test('payout is proportional, in whole points, and always adds up', () => {
 });
 
 test('no winner, no opponent, or void: nobody owes', () => {
-  const { t, must, pool } = setup();
+  const { t, must, pool, settle } = setup();
   const a = pool('mom'); must(t.dad, 'pick', { poolId: a, option: 0, stake: 9 });
-  assert.ok(must(t.mom, 'settlePool', { poolId: a, outcome: 1 }).standings.every(x => x.net === 0));
-  must(t.mom, 'settlePool', { poolId: a, outcome: 0 });
+  assert.ok(settle(t.mom, { poolId: a, outcome: 1 }).standings.every(x => x.net === 0));
+  settle(t.mom, { poolId: a, outcome: 0 });
   assert.ok(must(t.dad, 'state').standings.every(x => x.net === 0));
   const b = pool('mom');
   must(t.dad, 'pick', { poolId: b, option: 0, stake: 9 }); must(t.ana, 'pick', { poolId: b, option: 1, stake: 9 });
@@ -64,7 +65,7 @@ test('no winner, no opponent, or void: nobody owes', () => {
 });
 
 test('subgroup pools are invisible and untouchable outside the group, admin included', () => {
-  const { t, id, must, no, pool } = setup();
+  const { t, id, must, no, pool, settle } = setup();
   const g = must(t.dad, 'saveGroup', { name: 'Surprise', members: [id.ana] }).groups[0];
   const p = pool('dad', { groupId: g.id });
   must(t.dad, 'pick', { poolId: p, option: 0, stake: 5 });
@@ -74,7 +75,7 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
     no(t[who], 'settlePool', { poolId: p, outcome: 0 }, /does not exist/);
     no(t[who], 'createPool', { title: 'x', options: ['a', 'b'], groupId: g.id });
   }
-  must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
+  settle(t.dad, { poolId: p, outcome: 0 });
   const s = must(t.mom, 'state');
   assert.deepEqual([s.pools, s.groups, s.standings], [[], [], []]);
   no(t.ana, 'deleteGroup', { id: g.id });
@@ -86,7 +87,7 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
 });
 
 test('closing, limits and permissions', () => {
-  const { f, t, id, must, no, pool } = setup();
+  const { f, t, id, must, no, pool, settle } = setup();
   const p = pool('dad', { maxStake: 5, closesAt: new Date(Date.now() + 60000).toISOString() });
   no(t.ana, 'pick', { poolId: p, option: 0, stake: 6 }, /limit/);
   for (const stake of [-1, 1.5, 101, 'x', Infinity]) no(t.ana, 'pick', { poolId: p, option: 0, stake });
@@ -96,9 +97,9 @@ test('closing, limits and permissions', () => {
   pools[1][8] = new Date(Date.now() - 1).toISOString();
   no(t.ana, 'pick', { poolId: p, option: 0, stake: 1 }, /closed/);
   assert.equal(must(t.ana, 'state').pools[0].status, 'closed');
-  must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
+  settle(t.dad, { poolId: p, outcome: 0 });
   no(t.dad, 'settlePool', { poolId: p, outcome: 1 }, /admin/);
-  must(t.mom, 'settlePool', { poolId: p, outcome: 1 });
+  settle(t.mom, { poolId: p, outcome: 1 });
   const v = pool('dad', { maxStake: 0 });
   no(t.ana, 'pick', { poolId: v, option: 0, stake: 1 }, /votes only/);
   no(t.dad, 'addMember', { name: 'x', email: 'x@y.com' }, /admin/);
@@ -116,7 +117,7 @@ test('text that looks like formulas, numbers or dates survives storage', () => {
 });
 
 test('Summary tab reports every bet in plain English and cannot break a save', () => {
-  const { f, t, id, must, pool } = setup();
+  const { f, t, id, must, pool, settle } = setup();
   const sheet = f.books.b.getSheetByName('Summary');
   const has = row => assert.ok(sheet.rows.some(r => row.every((v, i) => r[i] === v)), JSON.stringify(row) + ' missing');
   has(['No results yet']); has(['No bets yet']);
@@ -124,7 +125,8 @@ test('Summary tab reports every bet in plain English and cannot break a save', (
   has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Open', '', 'No votes yet']);
   must(t.dad, 'pick', { poolId: p, option: 0, stake: 5 });
   must(t.ana, 'pick', { poolId: p, option: 1, stake: 7 });
-  must(t.dad, 'settlePool', { poolId: p, outcome: 0 });
+  has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Open', '', 'Ana', 'Secret until picks close', '', '']);
+  settle(t.dad, { poolId: p, outcome: 0 });
   has(['Dad', 7, 1, 1]); has(['Ana', -7, 0, 1]);
   has(['=SECRET()', 'Hand-picked: Dad, Ana', 'Dad', 'Settled by Dad', 'Yes', 'Ana', 'No', 7, -7]);
   assert.equal(must(t.mom, 'state').pools.length, 0);
@@ -132,4 +134,35 @@ test('Summary tab reports every bet in plain English and cannot break a save', (
   sheet.clear = () => { throw new Error('boom'); };
   try { pool('mom'); } finally { console.error = log; }
   assert.equal(must(t.ben, 'state').pools.length, 1);
+});
+
+test('secret ballot: picks reach nobody else until voting closes, poster and admin included', () => {
+  const { f, t, id, must, no, pool } = setup();
+  const p = pool('dad');
+  must(t.ana, 'pick', { poolId: p, option: 1, stake: 7 });
+  must(t.ben, 'pick', { poolId: p, option: 0, stake: 3 });
+  for (const who of ['mom', 'dad', 'ben']) {
+    const seen = must(t[who], 'state').pools[0];
+    assert.equal(seen.secret, true); assert.equal(seen.pot, 10);
+    assert.deepEqual(seen.picks.find(k => k.memberId === id.ana), { memberId: id.ana });
+  }
+  assert.equal(must(t.ana, 'state').pools[0].picks.find(k => k.memberId === id.ana).option, 1);
+  no(t.dad, 'settlePool', { poolId: p, outcome: 0 }, /Close picks first/);
+  no(t.ana, 'closePool', { poolId: p });
+  const shown = must(t.dad, 'closePool', { poolId: p }).pools[0];
+  assert.equal(shown.secret, false);
+  assert.deepEqual(shown.picks.find(k => k.memberId === id.ana), { memberId: id.ana, option: 1, stake: 7, net: 0 });
+  no(t.dad, 'pick', { poolId: p, option: 1, stake: 1 }, /closed/);
+  must(t.dad, 'settlePool', { poolId: p, outcome: 1 });
+
+  // A closing time reveals picks by itself.
+  const q = pool('dad', { closesAt: new Date(Date.now() + 60000).toISOString() });
+  must(t.ana, 'pick', { poolId: q, option: 1, stake: 7 });
+  f.books.b.getSheetByName('Pools').rows[2][8] = new Date(Date.now() - 1).toISOString();
+  assert.equal(must(t.ben, 'state').pools[0].picks[0].option, 1);
+
+  // Open ballot is opt-in.
+  const o = pool('dad', { showPicks: true });
+  must(t.ana, 'pick', { poolId: o, option: 1, stake: 7 });
+  assert.equal(must(t.ben, 'state').pools[0].picks[0].stake, 7);
 });

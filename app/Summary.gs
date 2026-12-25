@@ -60,10 +60,11 @@ function summaryRows_(members, pools, picks) {
       : p.status === 'closed' ? 'Picks closed, waiting for a result'
       : p.closesAt ? 'Picks close ' + time_(new Date(p.closesAt)) : 'Open';
     var bet = [p.title, who, name(p.creatorId), status, p.status === 'settled' ? p.options[p.outcome] : ''];
-    var mine = byPool[p.id] || [];
+    var mine = byPool[p.id] || [], secret = isSecret_(p, Date.now());
     var net = netFor_(p, mine);
     if (!mine.length) add(bet.concat('No votes yet'));
     mine.forEach(function (k) {
+      if (secret) return add(bet.concat(name(k.memberId), 'Secret until picks close'));
       add(bet.concat(name(k.memberId), p.options[k.option], k.stake,
         p.status === 'settled' ? net[k.memberId] || 0 : ''));
     });
