@@ -1,1 +1,56 @@
-# Fam-pool
+# Family Pool
+
+A private Google Apps Script web app where family members post bets, vote, and
+optionally wager. Bets go to everyone by default, or to a saved group or
+hand-picked people. The app keeps score only; it never moves money.
+
+## How it works
+
+- **Payouts:** losing wagers are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all wagers are returned. A vote with no wager counts toward your record only.
+- **Results:** the person who posted a bet enters the result. Only an admin can correct it afterwards.
+- **Privacy:** people outside a group bet never receive it, including admins. The owner of the spreadsheet can still open the raw data.
+- **Paying up:** Standings shows who owes whom. Only the person who is owed can mark it paid.
+
+## Why there are two scripts
+
+Google only reveals a personal Gmail visitor's address to a script that runs *as
+that visitor*, but such a script would need the data spreadsheet shared with the
+whole family. So `gate/` runs as the visitor, reads only their email, and passes a
+signed, single-use ticket to `app/`, which runs as you and keeps the spreadsheet private.
+
+## Set up (once)
+
+At [script.google.com](https://script.google.com), using the account that will own the pool:
+
+1. **Create the main app.** New project named `Family Pool`. Add the files from `app/`: `Code.gs`, `Logic.gs` and `Index.html`. In Project Settings, turn on "Show appsscript.json" and paste that file too.
+2. **Run `setup`** from the editor and approve access. It creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties.
+3. **Deploy** > New deployment > Web app. Execute as **Me**, access **Anyone with a Google account**. Copy the `/exec` URL.
+4. **Create the gate.** Second project named `Family Pool sign-in`, with both files from `gate/`. Add two script properties:
+   - `AUTH_SECRET`: the same value as in the main app
+   - `APP_URL`: the main app's `/exec` URL
+5. **Deploy the gate** as a web app. Execute as **User accessing the web app**, access **Anyone with a Google account**. Copy its `/exec` URL.
+6. **Connect them.** In the main app's script properties, add `GATE_URL` with the gate's `/exec` URL.
+7. Open the main app's URL, sign in, and add your family under **People**. Send them that same URL.
+
+Do not share either script project or the spreadsheet: anyone who can open them can read `AUTH_SECRET` or edit the data.
+
+Optional main app property: `UNIT`. The default is `pts`; set it to `$` to keep score in dollars.
+
+To publish code changes, use Deploy > Manage deployments > Edit > New version, which keeps the URL the same.
+
+## Good to know
+
+- To make someone else an admin, set `admin` to `true` for them in the `Members` tab.
+- If Google shows "unable to open the file" or uses the wrong account, the person is probably signed in to several Google accounts. A private window with one account fixes it.
+- To sign everyone out, change `AUTH_SECRET` to the same new value in both projects.
+
+## Development
+
+No packages to install; needs Node 22 or later.
+
+```
+node --test dev/server.test.js   # rules, permissions, sign-in
+node dev/preview.js              # try it at http://localhost:8080 as any family member
+```
+
+Both run the real scripts against small stand-ins for Google's services.

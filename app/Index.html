@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<style>
+:root {
+  color-scheme: light dark;
+  --felt: #0f5a4d; --on-felt: #f3fbf8; --cue: #ffd23f; --on-cue: #17211f;
+  --bg: #e9efed; --card: #fff; --ink: #17211f; --soft: #56655f; --line: #d3dcd9; --fill: #f1f5f4;
+  --up: #12704a; --down: #b3261e; --link: #0f5a4d;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --felt: #0b3f36; --bg: #101816; --card: #1a2522; --ink: #e8efec; --soft: #9fb0aa; --line: #30403b;
+    --fill: #22302c; --up: #62d09b; --down: #ff9389; --link: #7fd6c2; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--cue); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+h1, h2, h3, p { margin: 0; }
+.wrap { max-width: 680px; margin: 0 auto; padding: 0 16px; }
+
+header { background: var(--felt); color: var(--on-felt); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 18px; padding-bottom: 14px; }
+h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
+nav { display: flex; gap: 4px; }
+nav button { flex: 1; border: 0; background: none; color: inherit; padding: 11px 4px; font-weight: 650; border-bottom: 4px solid transparent; }
+nav button[aria-current=page] { border-color: var(--cue); }
+
+main.wrap { padding-top: 18px; padding-bottom: 64px; display: grid; gap: 14px; }
+.card { background: var(--card); border-radius: 16px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+h2 { font-size: 17px; font-weight: 750; margin-top: 8px; }
+h3 { font-size: 20px; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+.soft { color: var(--soft); font-size: 14px; }
+.details { overflow-wrap: anywhere; white-space: pre-wrap; }
+.up { color: var(--up); } .down { color: var(--down); }
+.num { font-variant-numeric: tabular-nums; font-weight: 750; white-space: nowrap; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.rows > * + * { border-top: 1px solid var(--line); }
+.rows > * { padding: 11px 0; min-height: 50px; }
+.rows { padding-top: 5px; padding-bottom: 5px; gap: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.btn { border: 0; border-radius: 11px; min-height: 44px; padding: 9px 16px; font-weight: 700; background: var(--fill); text-decoration: none; display: inline-grid; place-items: center; }
+.btn.go { background: var(--cue); color: var(--on-cue); }
+.btn.small { min-height: 38px; padding: 6px 12px; font-size: 14px; }
+
+.opts { display: grid; gap: 8px; }
+.opt { position: relative; overflow: hidden; width: 100%; display: grid; grid-template-columns: 34px 1fr auto; gap: 2px 11px; align-items: center; text-align: left;
+  border: 2px solid transparent; border-radius: 12px; background: var(--fill); padding: 9px 12px; min-height: 54px; }
+.opt > * { position: relative; }
+.opt .bar { position: absolute; inset: 0 auto 0 0; background: var(--ball); opacity: .17; transition: width .3s; }
+.opt[aria-pressed=true], .opt.won { border-color: var(--ball); }
+.opt.lost { opacity: .7; }
+.opt b { overflow-wrap: anywhere; }
+.opt .who { grid-column: 2 / -1; font-size: 14px; color: var(--soft); overflow-wrap: anywhere; }
+div.opt { cursor: default; }
+button.opt:disabled { opacity: 1; }
+.ball { width: 34px; height: 34px; border-radius: 50%; background: var(--ball); display: grid; place-items: center; flex: none; }
+.ball i { width: 19px; height: 19px; border-radius: 50%; background: #fff; color: #17211f; font: 800 12px/19px system-ui, sans-serif; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .opt .bar { transition: none; } }
+
+.slip { border-top: 1px dashed var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.stake { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; }
+label, legend { font-weight: 650; font-size: 14px; }
+.field { display: grid; gap: 5px; min-width: 0; }
+input:not([type=checkbox]):not([type=radio]), select, textarea { width: 100%; min-height: 46px; padding: 9px 12px; border: 1px solid var(--soft); border-radius: 11px; background: var(--card); font-size: 16px; }
+.stake .field { width: 92px; }
+
+dialog { border: 0; border-radius: 18px; padding: 20px; width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgb(5 25 21 / .6); }
+dialog form { display: grid; gap: 15px; }
+dialog .actions { justify-content: flex-end; }
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; }
+.check { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 11px; padding: 9px 13px; min-height: 44px; font-size: 16px; }
+.check input { width: 18px; height: 18px; accent-color: var(--felt); margin: 0; }
+.outcome { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.err { color: var(--down); font-weight: 650; }
+
+#toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: var(--card); padding: 11px 17px; border-radius: 11px; font-weight: 650; z-index: 5; }
+.gate { min-height: 60vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 16px; }
+.rack { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap top"><h1>Family Pool</h1><button class="btn go" id="new" hidden>Post a bet</button></div>
+  <nav class="wrap" id="nav" hidden aria-label="Sections"></nav>
+</header>
+<main class="wrap" id="main"></main>
+<div id="toast" role="status" hidden></div>
+<script>
+var BOOT = <?!= boot ?>;
+</script>
+<script>
+(function () {
+  'use strict';
+  var BALLS = ['#f2b705', '#2467c9', '#d43a2f', '#7a4bb3', '#ee7b22', '#1d8a52', '#9b2c3e', '#4a5552'];
+  var KEY = 'family-pool-session';
+  var S = null, token = '', tab = 'pools', drafts = {}, busy = false, showAll = false, lastDrawn = '';
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* Builds DOM with textContent only, so family text can never become markup. */
+  function h(tag, attrs) {
+    var el = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+      else if (k === 'style') Object.keys(v).forEach(function (p) { el.style.setProperty(p, v[p]); });
+      else if (k === 'value' || k === 'checked') el[k] = v;
+      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+    });
+    [].slice.call(arguments, 2).flat(3).forEach(function (c) {
+      if (c != null && c !== false && c !== '') el.append(c);
+    });
+    return el;
+  }
+
+  function server(action, input) {
+    return new Promise(function (resolve, reject) {
+      google.script.run
+        .withSuccessHandler(function (r) {
+          if (r && r.ok) return resolve(r.data);
+          var e = new Error(r ? r.error : 'No answer from the server.');
+          e.signedOut = !!(r && r.signedOut);
+          reject(e);
+        })
+        .withFailureHandler(function () { reject(new Error('Could not reach the server. Check your connection and try again.')); })
+        .api(token, action, input || {});
+    });
+  }
+
+  /* Runs a change, then redraws from what the server says is true. */
+  function act(action, input, done) {
+    if (busy) return Promise.resolve(false);
+    setBusy(true);
+    return server(action, input).then(function (state) {
+      S = state;
+      return true;
+    }).finally(function () { setBusy(false); }).then(function () {
+      if (done) toast(done);
+      return true;
+    });
+  }
+  function tap(action, input, done, after) {
+    return act(action, input, done).then(function (ok) { if (ok) { if (after) after(); draw(); } }, trouble);
+  }
+  function setBusy(on) {
+    busy = on;
+    document.body.setAttribute('aria-busy', on);
+    document.querySelectorAll('button').forEach(function (b) {
+      if (on) { b._was = b.disabled; b.disabled = true; } else if ('_was' in b) { b.disabled = b._was; delete b._was; }
+    });
+  }
+  function trouble(e) { if (e.signedOut) signedOut(e.message); else toast(e.message); }
+
+  var toastTimer;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 4500);
+  }
+
+  /* ---------- formatting ---------- */
+  function amount(cents) {
+    var n = Math.abs(cents) / 100;
+    var s = n.toLocaleString(undefined, { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
+    return /^[a-z]/i.test(S.unit) ? s + ' ' + S.unit : S.unit + s;
+  }
+  function signed(cents) { return (cents > 0 ? '+' : cents < 0 ? '−' : '') + amount(cents); }
+  function tone(cents) { return 'num ' + (cents > 0 ? 'up' : cents < 0 ? 'down' : ''); }
+  function person(id) { return S.members.find(function (m) { return m.id === id; }) || { id: id, name: 'Someone' }; }
+  function name(id) { return id === S.me.id ? 'You' : person(id).name; }
+  function byline(id) { return id === S.me.id ? 'you' : person(id).name; }
+  function others() { return S.members.filter(function (m) { return m.active && m.id !== S.me.id; }); }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function when(iso) {
+    return new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function ball(i) { return h('span', { class: 'ball', style: { '--ball': BALLS[i] }, 'aria-hidden': 'true' }, h('i', {}, i + 1)); }
+
+  /* ---------- pools ---------- */
+  function myPick(p) { return p.picks.find(function (k) { return k.memberId === S.me.id; }); }
+  function pot(p) { return p.picks.reduce(function (a, k) { return a + k.stake; }, 0); }
+
+  function poolsView() {
+    var open = S.pools.filter(function (p) { return p.status === 'open'; });
+    var waiting = S.pools.filter(function (p) { return p.status === 'closed'; });
+    var done = S.pools.filter(function (p) { return p.status === 'settled' || p.status === 'void'; })
+      .sort(function (a, b) { return a.settledAt < b.settledAt ? 1 : -1; });
+    open.sort(function (a, b) { return !!myPick(a) - !!myPick(b); });
+    var out = [];
+    if (!S.pools.length) {
+      out.push(h('section', { class: 'card' }, h('h3', {}, 'No bets yet'),
+        h('p', {}, 'Will it snow by Friday? Who falls asleep first during the movie? Post it and see who calls it.'),
+        others().length ? null : h('p', { class: 'soft' }, S.me.admin ? 'Add your family under People first.' : 'Nobody else has been added yet.')));
+    }
+    if (open.length) out.push(h('h2', {}, 'Open'), open.map(card));
+    if (waiting.length) out.push(h('h2', {}, 'Waiting for a result'), waiting.map(card));
+    if (done.length) {
+      out.push(h('h2', {}, 'Results'), (showAll ? done : done.slice(0, 10)).map(card));
+      if (!showAll && done.length > 10) {
+        out.push(h('button', { class: 'btn', onclick: function () { showAll = true; draw(); } }, 'Show all ' + done.length + ' results'));
+      }
+    }
+    return out;
+  }
+
+  function card(p) {
+    var mine = myPick(p), total = pot(p), open = p.status === 'open', d = drafts[p.id];
+    var chosen = d ? d.option : mine ? mine.option : -1;
+    var meta = [p.creatorId === S.me.id ? 'Posted by you' : 'Posted by ' + name(p.creatorId),
+      p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ')];
+    if (open) meta.push(p.closesAt ? 'Closes ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you close it' : name(p.creatorId) + ' closes it'));
+    if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Limit ' + amount(p.maxStake) : 'Votes only');
+
+    return h('article', { class: 'card' },
+      h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · '))),
+      p.details && h('p', { class: 'details' }, p.details),
+      h('div', { class: 'opts' }, p.options.map(function (label, i) { return option(p, label, i, chosen, open); })),
+      h('div', { class: 'row' },
+        h('span', { class: 'soft' }, plural(p.picks.length, 'vote') + (total ? ' · ' + amount(total) + ' in the pot' : '')),
+        p.status === 'settled' && mine && mine.stake > 0 && h('span', { class: tone(mine.net) }, mine.net ? signed(mine.net) : 'Wager returned')),
+      p.status === 'void' && h('p', { class: 'soft' }, 'Called off by ' + byline(p.settledBy) + '. All wagers returned.'),
+      p.status === 'settled' && h('p', { class: 'soft' }, 'Result entered by ' + byline(p.settledBy) + ', ' + when(p.settledAt)),
+      open && d && slip(p, d, mine),
+      p.canManage && manage(p));
+  }
+
+  function option(p, label, i, chosen, open) {
+    var here = p.picks.filter(function (k) { return k.option === i; });
+    var share = p.picks.length ? here.length / p.picks.length * 100 : 0;
+    var settled = p.status === 'settled';
+    var cls = 'opt' + (settled ? (p.outcome === i ? ' won' : ' lost') : '');
+    var inner = [
+      h('span', { class: 'bar', style: { width: share + '%' } }), ball(i),
+      h('b', {}, label),
+      h('span', { class: 'num' }, settled && p.outcome === i ? 'Winner' : here.length || ''),
+      here.length > 0 && h('span', { class: 'who' }, here.map(function (k) { return name(k.memberId) + (k.stake ? ' ' + amount(k.stake) : ''); }).join(', '))
+    ];
+    var attrs = { class: cls, style: { '--ball': BALLS[i] } };
+    if (!open) return h('div', attrs, inner);
+    attrs.type = 'button';
+    attrs['aria-pressed'] = String(chosen === i);
+    attrs.onclick = function () {
+      var mine = myPick(p), d = drafts[p.id];
+      drafts[p.id] = { option: i, stake: d ? d.stake : mine && mine.stake ? String(mine.stake / 100) : '' };
+      draw();
+    };
+    return h('button', attrs, inner);
+  }
+
+  function slip(p, d, mine) {
+    var hint = h('p', { class: 'soft', 'aria-live': 'polite' });
+    function update() {
+      var stake = Math.round(Number(d.stake || 0) * 100);
+      var rest = p.picks.filter(function (k) { return k.memberId !== S.me.id; });
+      var against = 0, same = 0;
+      rest.forEach(function (k) { if (k.option === d.option) same += k.stake; else against += k.stake; });
+      hint.textContent = !(stake > 0) ? 'Leave the wager empty to just vote.'
+        : against ? 'As it stands, you would win ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
+        : 'Nobody has wagered against this yet. If nobody does, you get your wager back.';
+    }
+    update();
+    var votesOnly = p.maxStake === 0;
+    return h('form', { class: 'slip', onsubmit: function (e) {
+      e.preventDefault();
+      tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0) }, 'Your pick is in', function () { delete drafts[p.id]; });
+    } },
+      h('div', { class: 'stake' },
+        !votesOnly && h('div', { class: 'field' }, h('label', { for: 'w' + p.id }, 'Wager (' + S.unit + ')'),
+          h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? 100000 : p.maxStake / 100,
+            placeholder: '0', value: d.stake, oninput: function (e) { d.stake = e.target.value; update(); } })),
+        h('button', { class: 'btn go' }, mine ? 'Change my pick' : 'Place my pick'),
+        h('button', { class: 'btn', type: 'button', onclick: function () { delete drafts[p.id]; draw(); } }, 'Cancel')),
+      !votesOnly && hint);
+  }
+
+  function manage(p) {
+    var done = p.status === 'settled' || p.status === 'void';
+    return h('div', { class: 'actions' },
+      h('button', { class: 'btn small', onclick: function () { settleDialog(p); } }, done ? 'Correct the result' : 'Enter the result'),
+      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { tap('closePool', { poolId: p.id }, 'Picks are closed'); } }, 'Close picks now'));
+  }
+
+  function settleDialog(p) {
+    var pick = '';
+    dialog('What happened?', 'Save result', [
+      h('p', { class: 'soft' }, p.title),
+      h('fieldset', {}, h('legend', {}, 'Result'),
+        p.options.map(function (o, i) {
+          return h('label', { class: 'check' }, h('input', { type: 'radio', name: 'r', required: true, onchange: function () { pick = i; } }), ball(i), o);
+        }),
+        p.status !== 'void' && h('label', { class: 'check' }, h('input', { type: 'radio', name: 'r', required: true, onchange: function () { pick = 'void'; } }), 'Call it off and return all wagers'))
+    ], function () {
+      return pick === 'void' ? act('voidPool', { poolId: p.id }, 'Bet called off') : act('settlePool', { poolId: p.id, outcome: pick }, 'Result saved');
+    });
+  }
+
+  /* ---------- new bet ---------- */
+  function newPool() {
+    var options = ['Yes', 'No'], list = h('div', { class: 'opts' });
+    var add = h('button', { class: 'btn small', type: 'button', onclick: function () { options.push(''); paint(); list.lastChild.querySelector('input').focus(); } }, 'Add an outcome');
+    function paint() {
+      list.replaceChildren.apply(list, options.map(function (o, i) {
+        return h('div', { class: 'outcome' }, ball(i), h('input', { value: o, maxlength: 60, required: i < 2, 'aria-label': 'Outcome ' + (i + 1), oninput: function (e) { options[i] = e.target.value; } }));
+      }));
+      add.hidden = options.length >= 8;
+    }
+    paint();
+    var title = h('input', { id: 'pt', maxlength: 140, required: true, placeholder: 'Will it snow by Friday?' });
+    var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
+    var closes = h('input', { id: 'pc', type: 'datetime-local' });
+    var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: 100000, step: 1, placeholder: 'No limit' });
+    var people = memberChecks([]);
+    var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
+    var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
+      h('option', { value: '*' }, 'Everyone'),
+      S.groups.map(function (g) { return h('option', { value: g.id }, g.name); }),
+      h('option', { value: 'some' }, 'Pick people…'));
+    dialog('Post a bet', 'Post it', [
+      field('pt', 'What is the bet?', title),
+      h('fieldset', {}, h('legend', {}, 'Possible outcomes'), list, add),
+      field('pw', 'Who can see it and vote?', who), pickBox,
+      field('pc', 'Picks close (optional)', closes),
+      field('pl', 'Most anyone can wager, in ' + S.unit + ' (0 for votes only)', limit),
+      field('pd', 'Fine print (optional)', details)
+    ], function () {
+      return act('createPool', {
+        title: title.value, details: details.value, options: options,
+        closesAt: closes.value ? new Date(closes.value).toISOString() : '',
+        maxStake: limit.value === '' ? '' : Number(limit.value),
+        groupId: who.value !== '*' && who.value !== 'some' ? who.value : '',
+        members: who.value === 'some' ? people.get() : null
+      }, 'Your bet is posted').then(function (ok) { if (ok) tab = 'pools'; return ok; });
+    });
+  }
+
+  function field(id, label, input) { return h('div', { class: 'field' }, h('label', { for: id }, label), input); }
+  function memberChecks(selected) {
+    var boxes = others().map(function (m) { return { id: m.id, el: h('input', { type: 'checkbox', checked: selected.indexOf(m.id) !== -1 }), name: m.name }; });
+    return {
+      el: h('div', { class: 'checks' }, boxes.length ? boxes.map(function (b) { return h('label', { class: 'check' }, b.el, b.name); }) : h('p', { class: 'soft' }, 'Nobody else has been added yet.')),
+      get: function () { return boxes.filter(function (b) { return b.el.checked; }).map(function (b) { return b.id; }); }
+    };
+  }
+
+  /* Stays open and keeps what was typed if the server says no. */
+  function dialog(title, go, body, submit) {
+    var err = h('p', { class: 'err', role: 'alert' });
+    var d = h('dialog', { 'aria-label': title, onclose: function () { d.remove(); } },
+      h('form', { onsubmit: function (e) {
+        e.preventDefault(); err.textContent = '';
+        submit().then(function (ok) { if (ok) { d.close(); draw(); } },
+          function (x) { if (x.signedOut) { d.close(); signedOut(x.message); } else err.textContent = x.message; });
+      } }, h('h3', {}, title), body, err,
+        h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: function () { d.close(); } }, 'Cancel'), h('button', { class: 'btn go' }, go))));
+    document.body.append(d);
+    d.showModal();
+  }
+
+  /* ---------- standings ---------- */
+  function standingsView() {
+    var list = S.standings.length
+      ? h('section', { class: 'card rows' }, S.standings.map(function (s) {
+          return h('div', { class: 'row' },
+            h('div', {}, h('b', {}, name(s.id)), h('div', { class: 'soft' }, s.right + ' of ' + plural(s.calls, 'call') + ' right')),
+            h('span', { class: tone(s.net) }, signed(s.net)));
+        }))
+      : h('section', { class: 'card' }, h('p', {}, 'Standings start once the first bet has a result.'));
+    return [h('h2', {}, 'Who owes you, and who you owe'),
+      S.tabs.length
+        ? h('section', { class: 'card rows' }, S.tabs.map(function (t) {
+            var them = person(t.memberId).name;
+            return h('div', { class: 'row' },
+              h('span', {}, t.cents > 0 ? them + ' owes you ' : 'You owe ' + them + ' ', h('span', { class: tone(t.cents) }, amount(t.cents))),
+              t.cents > 0 && h('button', { class: 'btn small', onclick: function () { paidDialog(t, them); } }, 'Mark as paid'));
+          }))
+        : h('section', { class: 'card' }, h('p', {}, 'You are all square.')),
+      h('h2', {}, 'Standings'), list,
+      S.standings.length > 0 && h('p', { class: 'soft' }, 'Counts only bets you can see, so others may see different totals.')];
+  }
+  function paidDialog(t, them) {
+    dialog('Did ' + them + ' pay you ' + amount(t.cents) + '?', 'Mark as paid', [h('p', {}, 'This clears the balance between you. It cannot be undone here.')],
+      function () { return act('markPaid', { memberId: t.memberId, cents: t.cents }, 'Marked as paid'); });
+  }
+
+  /* ---------- people ---------- */
+  function peopleView() {
+    return [
+      h('div', { class: 'row' }, h('h2', {}, 'Your groups'), h('button', { class: 'btn small', onclick: function () { groupDialog(); } }, 'New group')),
+      S.groups.length
+        ? h('section', { class: 'card rows' }, S.groups.map(function (g) {
+            return h('div', { class: 'row' }, h('div', {}, h('b', {}, g.name), h('div', { class: 'soft' }, g.members.map(name).join(', '))),
+              g.mine && h('button', { class: 'btn small', onclick: function () { groupDialog(g); } }, 'Edit'));
+          }))
+        : h('section', { class: 'card' }, h('p', {}, 'Make a group to post bets only some of the family can see, like the cousins or the parents.')),
+      h('div', { class: 'row' }, h('h2', {}, 'Family'), S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(); } }, 'Add someone')),
+      h('section', { class: 'card rows' }, S.members.filter(function (m) { return m.active || S.me.admin; }).map(function (m) {
+        return h('div', { class: 'row' },
+          h('div', {}, h('b', {}, m.name), m.id === S.me.id && ' (you)', !m.active && ' (removed)', m.email && h('div', { class: 'soft' }, m.email)),
+          S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(m); } }, 'Edit'));
+      })),
+      h('button', { class: 'btn', onclick: function () { signedOut('You are signed out.'); } }, 'Sign out')
+    ];
+  }
+
+  function groupDialog(g) {
+    var n = h('input', { id: 'gn', maxlength: 40, required: true, value: g ? g.name : '', placeholder: 'Cousins' });
+    var people = memberChecks(g ? g.members : []), del = h('input', { type: 'checkbox' });
+    dialog(g ? 'Edit group' : 'New group', 'Save group', [
+      field('gn', 'Name', n),
+      h('fieldset', {}, h('legend', {}, 'Who is in it, besides you?'), people.el),
+      g && h('p', { class: 'soft' }, 'Changes apply to new bets. Bets already posted keep the same people.'),
+      g && h('label', { class: 'check' }, del, 'Delete this group')
+    ], function () {
+      return del.checked ? act('deleteGroup', { id: g.id }, 'Group deleted')
+        : act('saveGroup', { id: g ? g.id : '', name: n.value, members: people.get() }, 'Group saved');
+    });
+  }
+
+  function memberDialog(m) {
+    var n = h('input', { id: 'mn', maxlength: 30, required: true, value: m ? m.name : '' });
+    var e = h('input', { id: 'me', type: 'email', maxlength: 120, required: true, placeholder: 'name@gmail.com' });
+    var on = h('input', { type: 'checkbox', checked: m ? m.active : true });
+    dialog(m ? 'Edit ' + m.name : 'Add someone', m ? 'Save' : 'Add', [
+      field('mn', 'Name', n),
+      !m && field('me', 'Their Google email', e),
+      m && m.id !== S.me.id && h('label', { class: 'check' }, on, 'Can sign in and bet')
+    ], function () {
+      return m ? act('updateMember', { id: m.id, name: n.value, active: m.id === S.me.id ? undefined : on.checked }, 'Saved')
+        : act('addMember', { name: n.value, email: e.value }, n.value + ' can sign in now');
+    });
+  }
+
+  /* ---------- shell ---------- */
+  var TABS = { pools: ['Bets', poolsView], standings: ['Standings', standingsView], people: ['People', peopleView] };
+
+  function draw() {
+    var main = $('main');
+    if (!S) return;
+    lastDrawn = JSON.stringify(S);
+    $('new').hidden = $('nav').hidden = false;
+    $('nav').replaceChildren.apply($('nav'), Object.keys(TABS).map(function (k) {
+      return h('button', { 'aria-current': k === tab ? 'page' : null, onclick: function () { tab = k; draw(); scrollTo(0, 0); } }, TABS[k][0]);
+    }));
+    main.replaceChildren.apply(main, TABS[tab][1]().flat(3).filter(Boolean));
+  }
+
+  function signedOut(message) {
+    S = null; token = ''; drafts = {};
+    try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ }
+    $('new').hidden = $('nav').hidden = true;
+    $('main').replaceChildren(h('section', { class: 'gate' },
+      h('div', { class: 'rack' }, [0, 1, 2, 3, 4].map(ball)),
+      h('p', {}, message),
+      BOOT.gateUrl ? h('a', { class: 'btn go', href: BOOT.gateUrl, target: '_top' }, 'Sign in with Google')
+        : h('p', { class: 'err' }, 'GATE_URL is not set in Script properties yet.')));
+  }
+
+  function resume() {
+    try { token = localStorage.getItem(KEY) || ''; } catch (e) { /* storage blocked */ }
+    if (!token) return Promise.reject(Object.assign(new Error('Bets, votes and bragging rights, just for the family.'), { signedOut: true }));
+    return server('state').then(function (s) { S = s; });
+  }
+
+  function start() {
+    $('main').replaceChildren(h('p', { class: 'gate' }, 'Loading bets…'));
+    var ready = !BOOT.ticket ? resume() : server('signIn', { ticket: BOOT.ticket }).then(function (r) {
+      token = r.token; S = r.state;
+      try { localStorage.setItem(KEY, token); } catch (e) { /* stays signed in until this page closes */ }
+    }, function (e) {
+      /* A reloaded page still has its spent ticket in the address, so try the saved session. */
+      return resume().catch(function (x) { throw x.signedOut ? e : x; });
+    });
+    ready.then(draw, function (e) {
+      if (e.signedOut) return signedOut(e.message);
+      $('main').replaceChildren(h('section', { class: 'gate' }, h('p', {}, e.message), h('button', { class: 'btn go', onclick: start }, 'Try again')));
+    });
+  }
+
+  /* Pick up other people's votes, but never while someone is mid-entry. */
+  function refresh() {
+    if (!S || busy || document.hidden || Object.keys(drafts).length || document.querySelector('dialog')) return;
+    var asked = token, before = S;
+    server('state').then(function (s) {
+      if (token !== asked || S !== before || busy || Object.keys(drafts).length || document.querySelector('dialog')) return;
+      S = s;
+      if (JSON.stringify(s) !== lastDrawn) draw();
+    }, function (e) { if (e.signedOut && token === asked) signedOut(e.message); });
+  }
+  setInterval(refresh, 60000);
+  document.addEventListener('visibilitychange', refresh);
+
+  $('new').addEventListener('click', newPool);
+  start();
+})();
+</script>
+</body>
+</html>
