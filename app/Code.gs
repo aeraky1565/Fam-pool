@@ -150,18 +150,19 @@ var ACTIONS = {
   voidPool: function (me, input) { finish_(me, manage_(me, input.poolId), 'void', ''); },
 
   saveGroup: function (me, input) {
-    var members = memberList_(input.members, me.id);
-    if (members.length < 2) fail_('Pick at least one other person.');
+    var group = input.id ? editableGroup_(me, input.id) : null;
+    // The creator always stays in. An admin editing someone else's group is not added by doing so.
+    var members = memberList_(input.members, group ? group.creatorId : me.id);
+    if (members.length < 2) fail_('A group needs at least two people.');
     var name = text_(input.name, 40, 'Give the group a name.');
-    if (!input.id) return insert_('Groups', { id: newId_(), name: name, creatorId: me.id, members: members });
-    var group = ownGroup_(me, input.id);
+    if (!group) return insert_('Groups', { id: newId_(), name: name, creatorId: me.id, members: members });
     group.name = name;
     group.members = members;
     update_('Groups', group);
   },
 
   deleteGroup: function (me, input) {
-    table_('Groups').deleteRow(ownGroup_(me, input.id)._row);
+    table_('Groups').deleteRow(editableGroup_(me, input.id)._row);
   },
 
   addMember: function (me, input) {
@@ -213,7 +214,7 @@ function state_(me) {
     }),
     // Admins see every group and its members, but not the bets inside groups they are not in.
     groups: read_('Groups').filter(function (g) { return me.admin || inGroup_(g, me.id); }).map(function (g) {
-      return { id: g.id, name: g.name, members: g.members, mine: g.creatorId === me.id, inIt: inGroup_(g, me.id) };
+      return { id: g.id, name: g.name, members: g.members, creatorId: g.creatorId, canEdit: me.admin || g.creatorId === me.id, inIt: inGroup_(g, me.id) };
     }),
     pools: visible.map(function (p) {
       var mine = netFor_(p, byPool[p.id] || []);
@@ -349,17 +350,17 @@ function manage_(me, id) {
 function admin_(me) { if (!me.admin) fail_('Only an admin can do that.'); }
 function inGroup_(group, id) { return group.creatorId === id || group.members.indexOf(id) !== -1; }
 
-function ownGroup_(me, id) {
+function editableGroup_(me, id) {
   var group = find_('Groups', id);
-  if (!group || group.creatorId !== me.id) fail_('Only the person who made this group can change it.');
+  if (!group || (group.creatorId !== me.id && !me.admin)) fail_('Only the person who made this group, or an admin, can change it.');
   return group;
 }
 
-/** Active members among ids, always including the person asking. */
-function memberList_(ids, meId) {
+/** Active members among ids, always including keepId. */
+function memberList_(ids, keepId) {
   ids = Array.isArray(ids) ? ids : [];
   return read_('Members').filter(function (m) {
-    return m.id === meId || (m.active && ids.indexOf(m.id) !== -1);
+    return m.id === keepId || (m.active && ids.indexOf(m.id) !== -1);
   }).map(function (m) { return m.id; });
 }
 

@@ -336,7 +336,7 @@ var BOOT = <?!= boot ?>;
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
     var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: S.stakeLimit, step: 1, placeholder: String(S.stakeLimit) });
-    var people = memberChecks([]), show = h('input', { type: 'checkbox', id: 'ps' });
+    var people = memberChecks([], S.me.id), show = h('input', { type: 'checkbox', id: 'ps' });
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
       h('option', { value: '*' }, 'Everyone'),
@@ -364,8 +364,11 @@ var BOOT = <?!= boot ?>;
   }
 
   function field(id, label, input) { return h('div', { class: 'field' }, h('label', { for: id }, label), input); }
-  function memberChecks(selected) {
-    var boxes = others().map(function (m) { return { id: m.id, el: h('input', { type: 'checkbox', checked: selected.indexOf(m.id) !== -1 }), name: m.name }; });
+  /* A tick box for everyone except the person who is always included. */
+  function memberChecks(selected, alwaysIn) {
+    var boxes = S.members.filter(function (m) { return m.active && m.id !== alwaysIn; }).map(function (m) {
+      return { id: m.id, el: h('input', { type: 'checkbox', checked: selected.indexOf(m.id) !== -1 }), name: name(m.id) };
+    });
     return {
       el: h('div', { class: 'checks' }, boxes.length ? boxes.map(function (b) { return h('label', { class: 'check' }, b.el, b.name); }) : h('p', { class: 'soft' }, 'Nobody else has been added yet.')),
       get: function () { return boxes.filter(function (b) { return b.el.checked; }).map(function (b) { return b.id; }); }
@@ -402,7 +405,7 @@ var BOOT = <?!= boot ?>;
   function groupList(groups) {
     return h('section', { class: 'card rows' }, groups.map(function (g) {
       return h('div', { class: 'row' }, h('div', {}, h('b', {}, g.name), h('div', { class: 'soft' }, g.members.map(name).join(', '))),
-        g.mine && h('button', { class: 'btn small', onclick: function () { groupDialog(g); } }, 'Edit'));
+        g.canEdit && h('button', { class: 'btn small', onclick: function () { groupDialog(g); } }, 'Edit'));
     }));
   }
 
@@ -413,7 +416,7 @@ var BOOT = <?!= boot ?>;
       mine.length ? groupList(mine)
         : h('section', { class: 'card' }, h('p', {}, 'Make a group to post bets only some of the family can see, like the cousins or the parents.')),
       rest.length > 0 && [h('h2', {}, 'Other groups'), groupList(rest),
-        h('p', { class: 'soft' }, 'You see these because you are an admin. Their bets stay private to the people in them.')],
+        h('p', { class: 'soft' }, 'You can manage these because you are an admin. You only see a group’s bets if you are in it.')],
       h('div', { class: 'row' }, h('h2', {}, 'Family'), S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(); } }, 'Add someone')),
       h('section', { class: 'card rows' }, S.members.filter(function (m) { return m.active || S.me.admin; }).map(function (m) {
         return h('div', { class: 'row' },
@@ -425,13 +428,14 @@ var BOOT = <?!= boot ?>;
   }
 
   function groupDialog(g) {
+    var owner = g ? g.creatorId : S.me.id;
     var n = h('input', { id: 'gn', maxlength: 40, required: true, value: g ? g.name : '', placeholder: 'Cousins' });
-    var people = memberChecks(g ? g.members : []), del = h('input', { type: 'checkbox' });
+    var people = memberChecks(g ? g.members : [], owner), del = h('input', { type: 'checkbox' });
     dialog(g ? 'Edit group' : 'New group', 'Save group', [
       field('gn', 'Name', n),
-      h('fieldset', {}, h('legend', {}, 'Who is in it, besides you?'), people.el),
-      !S.me.admin && h('p', { class: 'soft' }, 'Admins can see this group and who is in it, but not its bets.'),
-      g && h('p', { class: 'soft' }, 'Changes apply to new bets. Bets already posted keep the same people.'),
+      h('fieldset', {}, h('legend', {}, 'Who is in it, besides ' + byline(owner) + '?'), people.el),
+      !S.me.admin && h('p', { class: 'soft' }, 'Admins can see and change this group. They see its bets only if they are in it.'),
+      g && h('p', { class: 'soft' }, (owner === S.me.id ? '' : 'Made by ' + name(owner) + ', who always stays in it. ') + 'Changes apply to new bets. Bets already posted keep the same people.'),
       g && h('label', { class: 'check' }, del, 'Delete this group')
     ], function () {
       return del.checked ? act('deleteGroup', { id: g.id }, 'Group deleted')

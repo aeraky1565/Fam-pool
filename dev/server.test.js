@@ -78,10 +78,10 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
   settle(t.dad, { poolId: p, outcome: 0 });
   const s = must(t.mom, 'state');
   assert.deepEqual([s.pools, s.standings], [[], []]);
-  // An admin sees the group and its members, but cannot change it. Other outsiders see nothing.
-  assert.deepEqual(s.groups, [{ id: g.id, name: 'Surprise', members: [id.dad, id.ana], mine: false, inIt: false }]);
+  // An admin sees the group and its members. Other outsiders see nothing.
+  assert.deepEqual(s.groups, [{ id: g.id, name: 'Surprise', members: [id.dad, id.ana], creatorId: id.dad, canEdit: true, inIt: false }]);
   assert.deepEqual(must(t.ben, 'state').groups, []);
-  no(t.mom, 'saveGroup', { id: g.id, name: 'x', members: [id.ben] }); no(t.mom, 'deleteGroup', { id: g.id });
+  no(t.ben, 'saveGroup', { id: g.id, name: 'x', members: [id.ben] }); no(t.ben, 'deleteGroup', { id: g.id });
   no(t.ana, 'deleteGroup', { id: g.id });
   // Deleting the group does not change who is in an existing pool.
   must(t.dad, 'deleteGroup', { id: g.id });
@@ -169,4 +169,22 @@ test('secret ballot: picks reach nobody else until voting closes, poster and adm
   const o = pool('dad', { showPicks: true });
   must(t.ana, 'pick', { poolId: o, option: 1, stake: 7 });
   assert.equal(must(t.ben, 'state').pools[0].picks[0].stake, 7);
+});
+
+test('admins can edit and delete any group without joining it or opening its past bets', () => {
+  const { t, id, must, no, pool } = setup();
+  const g = must(t.dad, 'saveGroup', { name: 'Cousins', members: [id.ana] }).groups[0];
+  pool('dad', { groupId: g.id });
+  const edit = members => must(t.mom, 'saveGroup', { id: g.id, name: 'Crew', members }).groups[0];
+  assert.deepEqual(edit([id.ben]).members, [id.dad, id.ben]); // Ana out, Ben in, creator stays, admin not added
+  no(t.mom, 'saveGroup', { id: g.id, name: 'Crew', members: [] }, /at least two/);
+  assert.deepEqual(must(t.ana, 'state').groups, []);
+  assert.equal(must(t.ana, 'state').pools.length, 1);
+  assert.equal(must(t.ben, 'state').pools.length, 0);
+  assert.equal(edit([id.ben, id.mom]).inIt, true);
+  assert.equal(must(t.mom, 'state').pools.length, 0); // joining does not open bets already posted
+  pool('dad', { groupId: g.id });
+  assert.equal(must(t.mom, 'state').pools.length, 1);
+  must(t.mom, 'deleteGroup', { id: g.id });
+  assert.deepEqual(must(t.dad, 'state').groups, []);
 });
