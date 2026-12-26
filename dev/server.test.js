@@ -32,7 +32,7 @@ test('sign-in: allowlist, single use, tampering, ticket is not a session', () =>
 
 test('only intended functions are public', () => {
   const { f } = setup();
-  assert.deepEqual(Object.keys(f.ctx).filter(k => typeof f.ctx[k] === 'function' && !k.endsWith('_')).sort(), ['api', 'doGet', 'setup']);
+  assert.deepEqual(Object.keys(f.ctx).filter(k => typeof f.ctx[k] === 'function' && !k.endsWith('_')).sort(), ['api', 'doGet', 'sendReminders', 'setup']);
   assert.equal(f.ctx.setup(), undefined);
 });
 
@@ -155,7 +155,7 @@ test('secret ballot: picks reach nobody else until voting closes, poster and adm
   no(t.ana, 'closePool', { poolId: p });
   const shown = must(t.dad, 'closePool', { poolId: p }).pools[0];
   assert.equal(shown.secret, false);
-  assert.deepEqual(shown.picks.find(k => k.memberId === id.ana), { memberId: id.ana, option: 1, stake: 7, net: 0 });
+  assert.deepEqual(shown.picks.find(k => k.memberId === id.ana), { memberId: id.ana, option: 1, stake: 7, doubled: false, net: 0 });
   no(t.dad, 'pick', { poolId: p, option: 1, stake: 1 }, /closed/);
   must(t.dad, 'settlePool', { poolId: p, outcome: 1 });
 
@@ -187,4 +187,109 @@ test('admins can edit and delete any group without joining it or opening its pas
   assert.equal(must(t.mom, 'state').pools.length, 1);
   must(t.mom, 'deleteGroup', { id: g.id });
   assert.deepEqual(must(t.dad, 'state').groups, []);
+});
+
+test('challenge: matched points, loser confirms, nobody rules on their own', () => {
+  const { f, t, id, must, no } = setup();
+  const make = (a, b) => must(t[a], 'challenge', { opponentId: id[b], title: 'Snore', stake: 5 }).pools[0].id;
+  f.mail.length = 0;
+  const c = make('ben', 'dad');
+  assert.equal(f.mail[0].to, 'dad@gmail.com'); assert.match(f.mail[0].subject, /Ben challenged you/);
+  no(t.ben, 'challenge', { opponentId: id.dad, title: 'Again', stake: 5 }, /not answered/);
+  no(t.ben, 'challenge', { opponentId: id.ben, title: 'x', stake: 5 }); no(t.ben, 'challenge', { opponentId: id.ana, title: 'x', stake: 0 });
+  for (const who of ['ben', 'ana', 'mom']) no(t[who], 'answerChallenge', { poolId: c, accept: true });
+  no(t.ben, 'claim', { poolId: c, won: true }); no(t.ben, 'settlePool', { poolId: c, outcome: 0 }); no(t.ana, 'pick', { poolId: c, option: 0, stake: 1 });
+  must(t.dad, 'answerChallenge', { poolId: c, accept: true });
+  no(t.dad, 'answerChallenge', { poolId: c, accept: false });
+  no(t.ben, 'voidPool', { poolId: c }, /You are in this/); no(t.ben, 'settlePool', { poolId: c, outcome: 0 }, /You are in this/);
+  no(t.dad, 'voidPool', { poolId: c });
+  assert.equal(must(t.ben, 'claim', { poolId: c, won: true }).pools[0].status, 'closed');
+  no(t.ana, 'claim', { poolId: c, won: false });
+  const s = must(t.dad, 'claim', { poolId: c, won: false });
+  assert.deepEqual(s.standings.map(x => [x.id, x.net]), [[id.ben, 5], [id.dad, -5]]);
+  assert.deepEqual(f.mail.map(m => m.to), ['dad@gmail.com', 'ben@gmail.com', 'dad@gmail.com']);
+
+  // Declined and taken back: no points, and an admin cannot settle what was never on.
+  const d = make('ben', 'dad'); must(t.dad, 'answerChallenge', { poolId: d, accept: false });
+  no(t.mom, 'settlePool', { poolId: d, outcome: 0 }, /never accepted/);
+  must(t.ben, 'voidPool', { poolId: make('ben', 'dad') });
+  // An admin decides a dispute, but not one of their own.
+  const e = make('ben', 'dad'); must(t.dad, 'answerChallenge', { poolId: e, accept: true });
+  must(t.dad, 'claim', { poolId: e, won: true }); must(t.ben, 'claim', { poolId: e, won: true });
+  assert.equal(must(t.mom, 'settlePool', { poolId: e, outcome: 1 }).pools[0].status, 'settled');
+  const m = make('mom', 'dad'); must(t.dad, 'answerChallenge', { poolId: m, accept: true });
+  no(t.mom, 'settlePool', { poolId: m, outcome: 0 }, /You are in this/);
+});
+
+test('email: can be turned off, and a mail failure never loses the bet', () => {
+  const { f, t, id, must } = setup();
+  must(t.dad, 'setAlerts', { on: false }); f.mail.length = 0;
+  must(t.ben, 'challenge', { opponentId: id.dad, title: 'x', stake: 1 });
+  assert.equal(f.mail.length, 0);
+  f.mail.fail = true;
+  const log = console.error; console.error = () => {};
+  try { must(t.ben, 'challenge', { opponentId: id.ana, title: 'x', stake: 1 }); } finally { console.error = log; }
+  assert.equal(must(t.ana, 'state').pools.length, 2);
+});
+
+test('Double Down: twice the points, once a week, hidden until the reveal', () => {
+  const { f, t, id, must, no, pool, settle } = setup();
+  const p = pool('mom'), q = pool('mom');
+  no(t.dad, 'pick', { poolId: p, option: 0, stake: 0, doubled: true }, /at least 1/);
+  assert.equal(must(t.dad, 'pick', { poolId: p, option: 0, stake: 5, doubled: true }).me.doubleReady, false);
+  must(t.ana, 'pick', { poolId: p, option: 1, stake: 4 });
+  const seen = must(t.ana, 'state').pools.find(x => x.id === p);
+  assert.equal(seen.pot, 9); assert.deepEqual(seen.picks[0], { memberId: id.dad });
+  no(t.dad, 'pick', { poolId: q, option: 0, stake: 5, doubled: true }, /already used/);
+  must(t.dad, 'pick', { poolId: p, option: 0, stake: 6, doubled: true }); // changing the same pick is fine
+  const s = settle(t.mom, { poolId: p, outcome: 1 });
+  assert.equal(s.pools.find(x => x.id === p).pot, 16);
+  assert.deepEqual(s.standings.map(x => x.net), [12, -12]);
+  // A new week brings a new one; calling a bet off gives it back.
+  f.books.b.getSheetByName('Picks').rows[1][5] = new Date(Date.now() - 7 * 864e5).toISOString();
+  must(t.dad, 'pick', { poolId: q, option: 0, stake: 5, doubled: true });
+  assert.equal(must(t.mom, 'voidPool', { poolId: q }).me.doubleReady, true);
+  assert.equal(must(t.dad, 'state').me.doubleReady, true);
+  assert.deepEqual(['2026-12-27', '2026-12-28', '2027-01-03'].map(f.ctx.weekOf_), ['2026-12-21', '2026-12-28', '2026-12-28']);
+});
+
+test('seasons: monthly, same for everyone, private bets excluded, corrections stay put', () => {
+  const { f, t, id, must, pool, settle } = setup();
+  const play = (extra) => { const p = pool('dad', extra); must(t.dad, 'pick', { poolId: p, option: 0, stake: 5 }); must(t.ana, 'pick', { poolId: p, option: 1, stake: 5 }); settle(t.dad, { poolId: p, outcome: 0 }); return p; };
+  const old = play(), rows = f.books.b.getSheetByName('Pools').rows;
+  rows[1][13] = '2020-03-15T12:00:00.000Z';
+  play({ members: [id.ana] });
+  let s = must(t.dad, 'state').season;
+  assert.deepEqual(s.standings, []);
+  assert.deepEqual(s.champions, [{ month: '2020-03', net: 5, ids: [id.dad] }]);
+  assert.deepEqual(must(t.ben, 'state').season, s);
+  s = must(t.mom, 'settlePool', { poolId: old, outcome: 1 }).season;
+  assert.deepEqual(s.champions, [{ month: '2020-03', net: 5, ids: [id.ana] }]);
+  play();
+  assert.equal(must(t.ben, 'state').season.standings.length, 2);
+});
+
+test('result deadline: optional, flagged and emailed once, never cancels the bet', () => {
+  const { f, t, id, must, no, pool, settle } = setup();
+  const at = ms => new Date(Date.now() + ms).toISOString(), rows = f.books.b.getSheetByName('Pools').rows;
+  f.ctx.setup(); assert.deepEqual(f.triggers, ['sendReminders']);
+  no(t.dad, 'createPool', { title: 'x', options: ['a', 'b'], dueAt: at(-1) }, /future/);
+  no(t.dad, 'createPool', { title: 'x', options: ['a', 'b'], dueAt: at(1000), closesAt: at(9000) }, /before voting closes/);
+  pool('dad');
+  const p = pool('dad', { dueAt: at(60000) });
+  must(t.ana, 'pick', { poolId: p, option: 0, stake: 5 }); must(t.dad, 'pick', { poolId: p, option: 1, stake: 5 });
+  f.ctx.sendReminders(); assert.equal(f.mail.length, 0);
+  assert.equal(must(t.ana, 'state').pools[0].overdue, false);
+  rows[2][17] = at(-1);
+  assert.equal(must(t.ana, 'state').pools[0].overdue, true);
+  f.ctx.sendReminders(); f.ctx.sendReminders();
+  assert.deepEqual(f.mail.map(m => m.to), ['dad@gmail.com']);
+  const s = settle(t.dad, { poolId: p, outcome: 0 });
+  assert.equal(s.pools[0].overdue, false); assert.equal(s.standings[0].net, 5);
+  must(t.ben, 'challenge', { opponentId: id.dad, title: 'x', stake: 1, dueAt: at(60000) });
+  rows[3][17] = at(-1); f.mail.length = 0;
+  f.ctx.sendReminders(); assert.equal(f.mail.length, 0); // not accepted, so nothing is due
+  must(t.dad, 'answerChallenge', { poolId: rows[3][0], accept: true }); f.mail.length = 0;
+  f.ctx.sendReminders();
+  assert.deepEqual(f.mail.map(m => m.to), ['ben@gmail.com', 'dad@gmail.com']);
 });

@@ -5,7 +5,7 @@ const { family } = require('./fake-google');
 
 const f = family('mom@example.com');
 f.props.GATE_URL = '/gate';
-require('./seed')(f.call, f.signIn);
+require('./seed')(f.call, f.signIn, f.books.b.getSheetByName('Pools').rows);
 
 const shim = `<script>window.google={script:{run:(function mk(ok,bad){return{withSuccessHandler:f=>mk(f,bad),withFailureHandler:f=>mk(ok,f),
 api:(...a)=>fetch('/api',{method:'POST',body:JSON.stringify(a)}).then(r=>r.json()).then(ok,bad)}})()}}</script>`;

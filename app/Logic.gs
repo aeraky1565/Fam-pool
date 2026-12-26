@@ -1,5 +1,8 @@
 /** Pure betting rules: no Google services in this file. Points are whole numbers. */
 
+/** What a pick really risks: a Double Down counts twice. */
+function points_(pick) { return pick.stake * (pick.doubledAt ? 2 : 1); }
+
 /**
  * Points each person gained or lost on one pool. The losing wagers are shared
  * among the people who wagered on the winner, in proportion to what each risked.
@@ -12,8 +15,8 @@ function netFor_(pool, picks) {
   var winners = picks.filter(function (p) { return p.option === pool.outcome && p.stake > 0; });
   var losers = picks.filter(function (p) { return p.option !== pool.outcome && p.stake > 0; });
   if (!winners.length) return net;
-  var pot = losers.reduce(function (a, l) { net[l.memberId] = -l.stake; return a + l.stake; }, 0);
-  split_(pot, winners.map(function (w) { return w.stake; })).forEach(function (n, i) { net[winners[i].memberId] = n; });
+  var pot = losers.reduce(function (a, l) { net[l.memberId] = -points_(l); return a + points_(l); }, 0);
+  split_(pot, winners.map(function (w) { return points_(w); })).forEach(function (n, i) { net[winners[i].memberId] = n; });
   return net;
 }
 
@@ -34,8 +37,24 @@ function isOpen_(pool, now) {
 /** While voting is open, picks are secret unless the poster chose to show them. */
 function isSecret_(pool, now) { return isOpen_(pool, now) && !pool.showPicks; }
 
+/** Past the date its result was promised, and still undecided. */
+function isOverdue_(pool, now) {
+  return (pool.status === 'open' || pool.status === 'closed') && !!pool.dueAt && Date.parse(pool.dueAt) <= now;
+}
+
 function canSee_(pool, memberId) {
   return pool.audience === '*' || pool.audience.indexOf(memberId) !== -1;
+}
+
+/** Pools with an opponentId are one-on-one challenges. Side 0 is the challenger, side 1 the opponent. */
+function sideOf_(pool, memberId) {
+  return !pool.opponentId ? -1 : pool.creatorId === memberId ? 0 : pool.opponentId === memberId ? 1 : -1;
+}
+
+/** Monday of the week containing a yyyy-MM-dd day. */
+function weekOf_(day) {
+  var ms = Date.parse(day);
+  return new Date(ms - (new Date(ms).getUTCDay() + 6) % 7 * 86400000).toISOString().slice(0, 10);
 }
 
 /** Gmail ignores dots and +suffixes, so compare addresses the way Gmail does. */

@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm'), crypto = require('crypto');
 
 function load(dir, opts = {}) {
-  const props = opts.props || {}, books = {}, cache = {};
+  const props = opts.props || {}, mail = [], triggers = [], books = {}, cache = {};
   // Like Sheets: a leading apostrophe means "text"; anything else may be coerced.
   const cell = v => {
     if (typeof v !== 'string') return v;
@@ -30,6 +30,12 @@ function load(dir, opts = {}) {
     console,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty(k, v) { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put(k, v) { cache[k] = v; } }) },
+    MailApp: { sendEmail(to, subject, body) { if (mail.fail) throw new Error('quota'); mail.push({ to, subject, body }); } },
+    ScriptApp: {
+      getService: () => ({ getUrl: () => 'http://app/' }),
+      getProjectTriggers: () => triggers.map(n => ({ getHandlerFunction: () => n })),
+      newTrigger: n => ({ timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, create() { triggers.push(n); } })
+    },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: {
       getScriptTimeZone: () => 'UTC',
@@ -42,7 +48,7 @@ function load(dir, opts = {}) {
       openById: id => books[id]
     },
     Utilities: {
-      formatDate: d => d.toISOString(),
+      formatDate: (d, tz, f) => f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : d.toISOString(),
       getUuid: () => crypto.randomUUID(),
       base64EncodeWebSafe: web,
       base64DecodeWebSafe: s => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64'),
@@ -55,7 +61,7 @@ function load(dir, opts = {}) {
     }
   });
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.gs'))) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
-  return { ctx, props, books };
+  return { ctx, props, books, mail, triggers };
 }
 
 /** App plus a signIn(email) that goes through the real gate script. */

@@ -42,8 +42,20 @@ function summaryRows_(members, pools, picks) {
   add(['Family Pool summary'], true);
   add(['Updated ' + time_(new Date()) + '. Includes private bets. Anything typed here is overwritten.']);
 
+  var season = season_(members, pools, picks);
   add([]);
-  add(['Standings'], true);
+  add(['Season ' + season.month + ' (bets open to everyone)'], true);
+  add(['Person', 'Points won or lost', 'Right calls', 'Total calls'], true);
+  season.standings.forEach(function (s) { add([name(s.id), s.net, s.right, s.calls]); });
+  if (!season.standings.length) add(['No results yet this month']);
+  if (season.champions.length) {
+    add([]);
+    add(['Past champions'], true);
+    season.champions.forEach(function (c) { add([c.month, c.ids.map(name).join(' and '), c.net]); });
+  }
+
+  add([]);
+  add(['All-time standings'], true);
   add(['Person', 'Points won or lost', 'Right calls', 'Total calls'], true);
   var standings = standings_(members, pools, picks);
   standings.forEach(function (s) { add([name(s.id), s.net, s.right, s.calls]); });
@@ -55,17 +67,22 @@ function summaryRows_(members, pools, picks) {
   var byPool = groupBy_(picks, 'poolId');
   pools.slice().reverse().forEach(function (p) {
     var who = p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ');
-    var status = p.status === 'settled' ? 'Settled by ' + name(p.settledBy)
+    var status = p.status === 'offered' ? 'Challenge, waiting for ' + name(p.opponentId)
+      : p.status === 'settled' ? 'Settled by ' + name(p.settledBy)
       : p.status === 'void' ? 'Called off by ' + name(p.settledBy)
       : p.status === 'closed' ? 'Picks closed, waiting for a result'
       : p.closesAt ? 'Picks close ' + time_(new Date(p.closesAt)) : 'Open';
     var bet = [p.title, who, name(p.creatorId), status, p.status === 'settled' ? p.options[p.outcome] : ''];
+    if (p.status === 'open' || p.status === 'closed') {
+      if (isOverdue_(p, Date.now())) status += '. RESULT OVERDUE';
+      else if (p.dueAt) status += '. Result due ' + time_(new Date(p.dueAt));
+    }
     var mine = byPool[p.id] || [], secret = isSecret_(p, Date.now());
     var net = netFor_(p, mine);
-    if (!mine.length) add(bet.concat('No votes yet'));
+    if (!mine.length) add(bet.concat(p.opponentId ? 'Not accepted' : 'No votes yet'));
     mine.forEach(function (k) {
       if (secret) return add(bet.concat(name(k.memberId), 'Secret until picks close'));
-      add(bet.concat(name(k.memberId), p.options[k.option], k.stake,
+      add(bet.concat(name(k.memberId), p.options[k.option] + (k.doubledAt ? ' (Double Down)' : ''), points_(k),
         p.status === 'settled' ? net[k.memberId] || 0 : ''));
     });
   });

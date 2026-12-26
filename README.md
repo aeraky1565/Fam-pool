@@ -9,6 +9,11 @@ bragging rights: there is no money or payment anywhere.
 
 - **Points:** wager 0 to 100 whole points on a bet. Losing points are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all points are returned. A vote with no wager counts toward your record only.
 - **Secret ballot:** picks and wagers stay hidden until voting closes, even from the poster and admins. Until then people see only who has voted and the total points. The poster can choose to show picks as they come in instead.
+- **Double Down:** once a week (Monday to Sunday), each person can double one wager, win or lose. It stays hidden until the reveal, and a bet that is called off gives it back.
+- **Challenges:** one person challenges another, and both put down the same points. "I lost" settles it. "I won" needs the other side to agree, or a ruling from an admin who is not in it. Everyone can see challenges.
+- **Seasons:** standings restart each month and the top person is that month's champion. Only challenges and bets open to everyone count, so the whole family sees the same table. All-time standings are kept too.
+- **Result deadline (optional):** a bet or challenge can promise a result by a date. If it is missed, the bet is marked overdue and the people responsible get one email the next morning. It is never cancelled automatically, so stalling does not save a losing wager. Any admin can enter a late result, except in their own challenge.
+- **Email:** people are emailed when they are challenged, answered, told they lost, or late with a result. Each person can turn this off under People. Personal Google accounts can send to about 100 recipients a day.
 - **Results:** the person who posted a bet closes voting, then enters the result. Only an admin can correct it afterwards.
 - **Privacy:** people outside a group bet never receive it, including admins. Admins can see, edit and delete every group, but see a group's bets only if they are in it, and only bets posted after they joined. The owner of the spreadsheet can still open the raw data.
 
@@ -24,7 +29,7 @@ signed, single-use ticket to `app/`, which runs as you and keeps the spreadsheet
 At [script.google.com](https://script.google.com), using the account that will own the pool:
 
 1. **Create the main app.** New project named `Family Pool`. Add the files from `app/`: `Code.gs`, `Logic.gs`, `Summary.gs` and `Index.html`. In Project Settings, turn on "Show appsscript.json" and paste that file too.
-2. **Run `setup`** from the editor and approve access. It creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties.
+2. **Run `setup`** from the editor and approve access. It lets the app send email as you, schedules a daily check for overdue results, creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties.
 3. **Deploy** > New deployment > Web app. Execute as **Me**, access **Anyone with a Google account**. Copy the `/exec` URL.
 4. **Create the gate.** Second project named `Family Pool sign-in`, with both files from `gate/`. Add two script properties:
    - `AUTH_SECRET`: the same value as in the main app
@@ -49,6 +54,7 @@ those by hand, run `setup` again to refresh the Summary.
 
 ## Good to know
 
+- Weeks and months follow `timeZone` in the main app's `appsscript.json`. It is set to New York time; change it if you live elsewhere.
 - To allow bigger wagers, change `STAKE_LIMIT` at the top of `Code.gs`.
 - To make someone else an admin, set `admin` to `true` for them in the `Members` tab.
 - If Google shows "unable to open the file" or uses the wrong account, the person is probably signed in to several Google accounts. A private window with one account fixes it.

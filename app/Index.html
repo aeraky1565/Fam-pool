@@ -82,6 +82,12 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width:
 .outcome { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
 .err { color: var(--down); font-weight: 650; }
 
+.info { border: 0; background: none; padding: 0; width: 44px; height: 44px; margin: -11px -8px -11px 0; display: inline-grid; place-items: center; flex: none; }
+.info::before { content: "i"; width: 21px; height: 21px; border-radius: 50%; border: 1.5px solid var(--soft); color: var(--soft); font: 700 13px/18px Georgia, serif; text-align: center; }
+.info[aria-expanded=true]::before { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.line { display: flex; align-items: center; gap: 2px; }
+.tip { position: fixed; inset: auto; margin: 0; border: 0; width: min(290px, calc(100vw - 24px)); background: var(--ink); color: var(--card); padding: 11px 14px; border-radius: 11px; font-size: 15px; line-height: 1.4; z-index: 6; pointer-events: none; }
+
 #toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); background: var(--ink); color: var(--card); padding: 11px 17px; border-radius: 11px; font-weight: 650; z-index: 5; }
 .gate { min-height: 60vh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 16px; }
 .rack { display: flex; }
@@ -173,6 +179,7 @@ var BOOT = <?!= boot ?>;
   function tone(n) { return 'num ' + (n > 0 ? 'up' : n < 0 ? 'down' : ''); }
   function person(id) { return S.members.find(function (m) { return m.id === id; }) || { id: id, name: 'Someone' }; }
   function name(id) { return id === S.me.id ? 'You' : person(id).name; }
+  function iso(input) { return input.value ? new Date(input.value).toISOString() : ''; }
   function byline(id) { return id === S.me.id ? 'you' : person(id).name; }
   function others() { return S.members.filter(function (m) { return m.active && m.id !== S.me.id; }); }
   function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
@@ -180,6 +187,52 @@ var BOOT = <?!= boot ?>;
     return new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   }
   function ball(i) { return h('span', { class: 'ball', style: { '--ball': BALLS[i] }, 'aria-hidden': 'true' }, h('i', {}, i + 1)); }
+
+  /* ---------- info tips: hover with a mouse, tap on a phone ---------- */
+  var HELP = {
+    secret: ['secret ballot', 'Nobody sees who picked what until voting closes, not even the person who posted it. You can see who has voted and the total points.'],
+    open: ['open ballot', 'Everyone in this bet can see each pick and wager as it comes in.'],
+    points: ['points', 'What you put at risk. Losers’ points are split among the winners, and bigger wagers get a bigger share. Leave it empty to just vote. If nobody wagers on the other side, or on the winner, you get your points back.'],
+    double: ['Double Down', 'Doubles your wager on this bet, win or lose. You get one a week, from Monday to Sunday. It stays hidden until a secret ballot is revealed.'],
+    challenge: ['challenges', 'One against one. You both put down the same points. Whoever loses taps “I lost” to settle it. If you both say you won, an admin who is not in it decides.'],
+    outcomes: ['outcomes', 'List everything that could happen, from 2 to 8 choices. Each person picks one.'],
+    who: ['who can see it', 'Only the people you choose can see the bet or vote. Bets open to everyone also count toward the monthly season.'],
+    show: ['showing picks', 'Off: a secret ballot, hidden even from you until voting closes. On: everyone sees picks as they come in.'],
+    closes: ['closing time', 'Voting stops and picks are revealed at this time. Leave it empty to close voting yourself.'],
+    due: ['result deadline', 'When you promise to have the result. If you miss it, the bet is marked overdue and you get one email reminder. Nothing is cancelled and nobody loses points for it.'],
+    limit: ['the points limit', 'The most any one person can wager here. A Double Down can go past it. Enter 0 for a bet that is only votes.']
+  };
+  var tip = null;
+  function hideTip() {
+    if (!tip) return;
+    tip.el.remove(); tip.btn.setAttribute('aria-expanded', 'false'); tip.btn.removeAttribute('aria-describedby'); tip = null;
+  }
+  function showTip(btn, text, pinned) {
+    hideTip();
+    var el = h('div', { class: 'tip', id: 'tip', role: 'tooltip' }, text);
+    /* Inside an open dialog the tip must live in it, or the dialog covers it. */
+    if ('popover' in el) el.setAttribute('popover', 'manual');
+    (btn.closest('dialog') || document.body).append(el);
+    if (el.showPopover) el.showPopover();
+    var b = btn.getBoundingClientRect(), t = el.getBoundingClientRect();
+    el.style.left = Math.max(12, Math.min(b.left + b.width / 2 - t.width / 2, innerWidth - t.width - 12)) + 'px';
+    el.style.top = (b.top - t.height > 8 ? b.top - t.height + 6 : b.bottom - 6) + 'px';
+    btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-describedby', 'tip');
+    tip = { el: el, btn: btn, pinned: pinned };
+  }
+  function info(key) {
+    var btn = h('button', { type: 'button', class: 'info', 'aria-label': 'About ' + HELP[key][0], 'aria-expanded': 'false',
+      onpointerenter: function (e) { if (e.pointerType === 'mouse') showTip(btn, HELP[key][1], false); },
+      onpointerleave: function (e) { if (e.pointerType === 'mouse' && tip && !tip.pinned) hideTip(); },
+      onclick: function (e) {
+        e.preventDefault();
+        if (tip && tip.btn === btn && tip.pinned) hideTip(); else showTip(btn, HELP[key][1], true);
+      } });
+    return btn;
+  }
+  document.addEventListener('pointerdown', function (e) { if (tip && !tip.btn.contains(e.target)) hideTip(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && tip) { e.preventDefault(); hideTip(); } });
+  document.addEventListener('scroll', hideTip, true);
 
   /* ---------- pools ---------- */
   function myPick(p) { return p.picks.find(function (k) { return k.memberId === S.me.id; }); }
@@ -189,13 +242,25 @@ var BOOT = <?!= boot ?>;
     }).map(function (m) { return name(m.id); });
   }
 
+  function pts(k) { return k.stake * (k.doubled ? 2 : 1); }
+  function live(p) { return p.opponentId && (p.status === 'offered' || p.status === 'closed'); }
+  function myTurn(p) {
+    var claimed = p.claims.indexOf(S.me.id) !== -1;
+    return p.status === 'offered' ? p.opponentId === S.me.id : sideOf(p) !== -1 && p.claims.length > 0 && !claimed;
+  }
+
   function poolsView() {
+    var duels = S.pools.filter(live).sort(function (a, b) { return myTurn(b) - myTurn(a); });
     var open = S.pools.filter(function (p) { return p.status === 'open'; });
-    var waiting = S.pools.filter(function (p) { return p.status === 'closed'; });
+    var waiting = S.pools.filter(function (p) { return p.status === 'closed' && !p.opponentId; });
     var done = S.pools.filter(function (p) { return p.status === 'settled' || p.status === 'void'; })
       .sort(function (a, b) { return a.settledAt < b.settledAt ? 1 : -1; });
-    open.sort(function (a, b) { return !!myPick(a) - !!myPick(b); });
-    var out = [];
+    open.sort(function (a, b) { return b.overdue - a.overdue || !!myPick(a) - !!myPick(b); });
+    waiting.sort(function (a, b) { return b.overdue - a.overdue; });
+    var out = [h('div', { class: 'row' },
+      h('span', { class: 'line soft' }, S.me.doubleReady ? 'Your Double Down is ready' : 'Double Down used until Monday', info('double')),
+      others().length > 0 && h('button', { class: 'btn', onclick: challengeDialog }, 'Challenge someone'))];
+    if (duels.length) out.push(h('h2', {}, 'Challenges'), duels.map(card));
     if (!S.pools.length) {
       out.push(h('section', { class: 'card' }, h('h3', {}, 'No bets yet'),
         h('p', {}, 'Will it snow by Friday? Who falls asleep first during the movie? Post it and see who calls it.'),
@@ -212,17 +277,78 @@ var BOOT = <?!= boot ?>;
     return out;
   }
 
+  function overdue(p) {
+    var on = p.opponentId ? byline(p.creatorId) + ' and ' + byline(p.opponentId) : byline(p.creatorId);
+    return h('p', { class: 'err' }, 'Result overdue since ' + when(p.dueAt) + '. Waiting on ' + on + '.');
+  }
+  function sideOf(p) { return p.creatorId === S.me.id ? 0 : p.opponentId === S.me.id ? 1 : -1; }
+
+  function duelCard(p) {
+    var ids = [p.creatorId, p.opponentId], side = sideOf(p), mineIn = side !== -1, rival = mineIn && name(ids[1 - side]);
+    var claimed = p.claims.indexOf(S.me.id) !== -1, played = p.picks.length > 0, note = '';
+    if (p.status === 'offered') note = side === 1 ? 'Do you take the other side?' : 'Waiting for ' + byline(p.opponentId) + ' to accept.';
+    else if (p.status === 'closed') {
+      note = p.claims.length === 2 ? (mineIn ? 'You both say you won. Talk it out, or ask an admin who is not in it to decide.' : 'They both say they won.')
+        : claimed ? 'You say you won. Waiting for ' + rival + ' to agree.'
+        : p.claims.length ? name(p.claims[0]) + ' says they won.' + (mineIn ? ' Is that right?' : '') : 'It is on. Waiting for a result.';
+    } else if (p.status === 'void') {
+      note = played ? 'Called off by ' + byline(p.settledBy) + '. Nobody loses points.' : (p.settledBy === p.opponentId ? 'Declined by ' : 'Taken back by ') + byline(p.settledBy) + '.';
+    } else note = 'Settled by ' + byline(p.settledBy) + ', ' + when(p.settledAt);
+    var mine = myPick(p);
+    return h('article', { class: 'card' },
+      h('div', {}, h('h3', {}, p.title),
+        h('p', { class: 'soft' }, name(p.creatorId) + ' challenged ' + byline(p.opponentId) + ' · ' + amount(p.maxStake) + ' each' +
+          (p.dueAt && live(p) && !p.overdue ? ' · Result due ' + when(p.dueAt) : ''))),
+      h('div', { class: 'opts' }, ids.map(function (id, i) {
+        var won = p.status === 'settled' && p.outcome === i;
+        return h('div', { class: 'opt' + (p.status === 'settled' ? won ? ' won' : ' lost' : ''), style: { '--ball': BALLS[i] } },
+          ball(i), h('b', {}, name(id) + (id === S.me.id ? ' say ' : ' says ') + (i ? 'no' : 'yes')), h('span', { class: 'num' }, won ? 'Winner' : ''));
+      })),
+      h('div', { class: 'row' }, h('span', { class: 'line soft' }, note, live(p) && info('challenge')),
+        p.status === 'settled' && mine && h('span', { class: tone(mine.net) }, signed(mine.net))),
+      p.overdue && overdue(p),
+      p.status === 'offered' && side === 1 && h('div', { class: 'actions' },
+        h('button', { class: 'btn go', onclick: function () { tap('answerChallenge', { poolId: p.id, accept: true }, 'It is on'); } }, 'Accept'),
+        h('button', { class: 'btn', onclick: function () { tap('answerChallenge', { poolId: p.id, accept: false }, 'Challenge declined'); } }, 'Decline')),
+      p.status === 'offered' && side === 0 && h('div', { class: 'actions' },
+        h('button', { class: 'btn small', onclick: function () { tap('voidPool', { poolId: p.id }, 'Challenge taken back'); } }, 'Take it back')),
+      p.status === 'closed' && mineIn && h('div', { class: 'actions' },
+        !claimed && h('button', { class: 'btn small', onclick: function () { tap('claim', { poolId: p.id, won: true }, 'Now ' + rival + ' has to agree'); } }, 'I won'),
+        h('button', { class: 'btn small', onclick: function () {
+          dialog('You lost this one?', 'I lost', [h('p', {}, rival + ' gets ' + amount(p.maxStake) + ' from you. You cannot take this back.')],
+            function () { return act('claim', { poolId: p.id, won: false }, 'Good sport'); });
+        } }, 'I lost')),
+      p.canManage && manage(p));
+  }
+
+  function challengeDialog() {
+    var who = h('select', { id: 'cw' }, others().map(function (m) { return h('option', { value: m.id }, m.name); }));
+    var title = h('input', { id: 'ct', maxlength: 140, required: true, placeholder: 'You will fall asleep during the movie' });
+    var stake = h('input', { id: 'cs', type: 'number', inputmode: 'numeric', required: true, min: 1, max: S.stakeLimit, step: 1, value: '5' });
+    var due = h('input', { id: 'cd', type: 'datetime-local' });
+    dialog('Challenge someone', 'Send challenge', [
+      field('cw', 'Who?', who), field('ct', 'What do you say will happen?', title), field('cs', 'Points each', stake, 'challenge'),
+      field('cd', 'Result due by (optional)', due, 'due'),
+      h('p', { class: 'soft' }, 'You say yes, they say no. Everyone can see it. No points move unless they accept.')
+    ], function () {
+      return act('challenge', { opponentId: who.value, title: title.value, stake: Number(stake.value), dueAt: iso(due) }, 'Challenge sent')
+        .then(function (ok) { if (ok) tab = 'pools'; return ok; });
+    });
+  }
+
   function card(p) {
+    if (p.opponentId) return duelCard(p);
     var mine = myPick(p), total = p.pot, open = p.status === 'open', d = drafts[p.id];
     var chosen = d ? d.option : mine ? mine.option : -1;
     var meta = [p.creatorId === S.me.id ? 'Posted by you' : 'Posted by ' + name(p.creatorId),
       p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ')];
     if (open) meta.push(p.closesAt ? 'Closes ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you close it' : name(p.creatorId) + ' closes it'));
-    if (open) meta.push(p.secret ? 'Secret ballot' : 'Open ballot');
+    if (p.dueAt && !p.overdue && (open || p.status === 'closed')) meta.push('Result due ' + when(p.dueAt));
     if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Limit ' + amount(p.maxStake) : 'Votes only');
 
     return h('article', { class: 'card' },
-      h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · '))),
+      h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · ')),
+        open && h('div', { class: 'line soft' }, p.secret ? 'Secret ballot' : 'Open ballot', info(p.secret ? 'secret' : 'open'))),
       p.details && h('p', { class: 'details' }, p.details),
       h('div', { class: 'opts' }, p.options.map(function (label, i) { return option(p, label, i, chosen, open); })),
       h('div', { class: 'row' },
@@ -232,6 +358,7 @@ var BOOT = <?!= boot ?>;
         p.picks.length > 0 && 'Voted: ' + p.picks.map(function (k) { return name(k.memberId); }).join(', ') + '. ',
         waitingOn(p).length > 0 && 'Still to vote: ' + waitingOn(p).join(', ') + '. ',
         'Picks are revealed when voting closes.'),
+      p.overdue && overdue(p),
       p.status === 'void' && h('p', { class: 'soft' }, 'Called off by ' + byline(p.settledBy) + '. All wagers returned.'),
       p.status === 'settled' && h('p', { class: 'soft' }, 'Result entered by ' + byline(p.settledBy) + ', ' + when(p.settledAt)),
       open && d && slip(p, d, mine),
@@ -247,7 +374,7 @@ var BOOT = <?!= boot ?>;
       h('span', { class: 'bar', style: { width: share + '%' } }), ball(i),
       h('b', {}, label),
       h('span', { class: 'num' }, settled && p.outcome === i ? 'Winner' : p.secret ? '' : here.length || ''),
-      here.length > 0 && h('span', { class: 'who' }, here.map(function (k) { return name(k.memberId) + (k.stake ? ' ' + amount(k.stake) : ''); }).join(', '))
+      here.length > 0 && h('span', { class: 'who' }, here.map(function (k) { return name(k.memberId) + (k.stake ? ' ' + amount(k.stake) + (k.doubled ? ' ×2' : '') : ''); }).join(', '))
     ];
     var attrs = { class: cls, style: { '--ball': BALLS[i] } };
     if (!open) return h('div', attrs, inner);
@@ -255,7 +382,8 @@ var BOOT = <?!= boot ?>;
     attrs['aria-pressed'] = String(chosen === i);
     attrs.onclick = function () {
       var mine = myPick(p), d = drafts[p.id];
-      drafts[p.id] = { option: i, stake: d ? d.stake : mine && mine.stake ? String(mine.stake) : '' };
+      drafts[p.id] = { option: i, stake: d ? d.stake : mine && mine.stake ? String(mine.stake) : '',
+        doubled: d ? d.doubled : !!(mine && mine.doubled) };
       draw();
     };
     return h('button', attrs, inner);
@@ -264,10 +392,10 @@ var BOOT = <?!= boot ?>;
   function slip(p, d, mine) {
     var hint = h('p', { class: 'soft', 'aria-live': 'polite' });
     function update() {
-      var stake = Number(d.stake || 0);
+      var stake = Number(d.stake || 0) * (d.doubled ? 2 : 1);
       var rest = p.picks.filter(function (k) { return k.memberId !== S.me.id; });
       var against = 0, same = 0;
-      rest.forEach(function (k) { if (k.option === d.option) same += k.stake; else against += k.stake; });
+      rest.forEach(function (k) { if (k.option === d.option) same += pts(k); else against += pts(k); });
       hint.textContent = !(stake > 0) ? 'Leave points empty to just vote.'
         : p.secret ? 'You could lose ' + amount(stake) + '. What you could win stays hidden until picks close.'
         : against ? 'As it stands, you would win about ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
@@ -277,14 +405,17 @@ var BOOT = <?!= boot ?>;
     var votesOnly = p.maxStake === 0;
     return h('form', { class: 'slip', onsubmit: function (e) {
       e.preventDefault();
-      tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0) }, 'Your pick is in', function () { delete drafts[p.id]; });
+      tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0), doubled: !votesOnly && d.doubled }, 'Your pick is in', function () { delete drafts[p.id]; });
     } },
       h('div', { class: 'stake' },
-        !votesOnly && h('div', { class: 'field' }, h('label', { for: 'w' + p.id }, 'Points'),
+        !votesOnly && h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { for: 'w' + p.id }, 'Points'), info('points')),
           h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? S.stakeLimit : p.maxStake,
             placeholder: '0', value: d.stake, oninput: function (e) { d.stake = e.target.value; update(); } })),
         h('button', { class: 'btn go' }, mine ? 'Change my pick' : 'Place my pick'),
         h('button', { class: 'btn', type: 'button', onclick: function () { delete drafts[p.id]; draw(); } }, 'Cancel')),
+      !votesOnly && (S.me.doubleReady || (mine && mine.doubled)) && h('div', { class: 'line' }, h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: d.doubled, onchange: function (e) { d.doubled = e.target.checked; update(); } }),
+        'Double Down'), info('double')),
       !votesOnly && hint);
   }
 
@@ -334,6 +465,7 @@ var BOOT = <?!= boot ?>;
     paint();
     var title = h('input', { id: 'pt', maxlength: 140, required: true, placeholder: 'Will it snow by Friday?' });
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
+    var due = h('input', { id: 'pr', type: 'datetime-local' });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
     var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: S.stakeLimit, step: 1, placeholder: String(S.stakeLimit) });
     var people = memberChecks([], S.me.id), show = h('input', { type: 'checkbox', id: 'ps' });
@@ -344,17 +476,17 @@ var BOOT = <?!= boot ?>;
       h('option', { value: 'some' }, 'Pick people…'));
     dialog('Post a bet', 'Post it', [
       field('pt', 'What is the bet?', title),
-      h('fieldset', {}, h('legend', {}, 'Possible outcomes'), list, add),
-      field('pw', 'Who can see it and vote?', who), pickBox,
-      h('div', { class: 'field' }, h('label', { class: 'check' }, show, 'Show picks as they come in'),
-        h('p', { class: 'soft' }, 'Leave this off for a secret ballot: picks stay hidden, even from you, until voting closes.')),
-      field('pc', 'Picks close (optional)', closes),
-      field('pl', 'Most points per person (0 for votes only)', limit),
+      h('fieldset', {}, h('legend', {}, h('span', { class: 'line' }, 'Possible outcomes', info('outcomes'))), list, add),
+      field('pw', 'Who can see it and vote?', who, 'who'), pickBox,
+      h('div', { class: 'line' }, h('label', { class: 'check' }, show, 'Show picks as they come in'), info('show')),
+      field('pc', 'Voting closes (optional)', closes, 'closes'),
+      field('pr', 'Result due by (optional)', due, 'due'),
+      field('pl', 'Most points per person (0 for votes only)', limit, 'limit'),
       field('pd', 'Fine print (optional)', details)
     ], function () {
       return act('createPool', {
         title: title.value, details: details.value, options: options,
-        closesAt: closes.value ? new Date(closes.value).toISOString() : '',
+        closesAt: iso(closes), dueAt: iso(due),
         maxStake: limit.value === '' ? '' : Number(limit.value),
         showPicks: show.checked,
         groupId: who.value !== '*' && who.value !== 'some' ? who.value : '',
@@ -363,7 +495,9 @@ var BOOT = <?!= boot ?>;
     });
   }
 
-  function field(id, label, input) { return h('div', { class: 'field' }, h('label', { for: id }, label), input); }
+  function field(id, label, input, help) {
+    return h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { for: id }, label), help && info(help)), input);
+  }
   /* A tick box for everyone except the person who is always included. */
   function memberChecks(selected, alwaysIn) {
     var boxes = S.members.filter(function (m) { return m.active && m.id !== alwaysIn; }).map(function (m) {
@@ -390,15 +524,26 @@ var BOOT = <?!= boot ?>;
   }
 
   /* ---------- standings ---------- */
-  function standingsView() {
-    var list = S.standings.length
-      ? h('section', { class: 'card rows' }, S.standings.map(function (s) {
+  function monthName(m) { return new Date(+m.slice(0, 4), m.slice(5) - 1, 1).toLocaleString(undefined, { month: 'long', year: 'numeric' }); }
+  function table(rows, empty) {
+    return rows.length
+      ? h('section', { class: 'card rows' }, rows.map(function (s) {
           return h('div', { class: 'row' },
             h('div', {}, h('b', {}, name(s.id)), h('div', { class: 'soft' }, s.right + ' of ' + plural(s.calls, 'call') + ' right')),
             h('span', { class: tone(s.net) }, signed(s.net)));
         }))
-      : h('section', { class: 'card' }, h('p', {}, 'Standings start once the first bet has a result.'));
-    return [h('h2', {}, 'Standings'), list,
+      : h('section', { class: 'card' }, h('p', {}, empty));
+  }
+  function standingsView() {
+    var past = S.season.champions;
+    return [h('h2', {}, monthName(S.season.month) + ' season'),
+      table(S.season.standings, 'The season starts with this month’s first result.'),
+      h('p', { class: 'soft' }, 'Everyone starts at zero each month. Counts challenges and bets open to the whole family.'),
+      past.length > 0 && [h('h2', {}, 'Past champions'), h('section', { class: 'card rows' }, past.map(function (c) {
+        return h('div', { class: 'row' }, h('div', {}, h('b', {}, c.ids.map(name).join(' and ')), h('div', { class: 'soft' }, monthName(c.month))),
+          h('span', { class: tone(c.net) }, signed(c.net)));
+      }))],
+      h('h2', {}, 'All time'), table(S.standings, 'Standings start once the first bet has a result.'),
       S.standings.length > 0 && h('p', { class: 'soft' }, 'Counts only bets you can see, so others may see different totals.')];
   }
   /* ---------- people ---------- */
@@ -423,6 +568,9 @@ var BOOT = <?!= boot ?>;
           h('div', {}, h('b', {}, m.name), m.id === S.me.id && ' (you)', !m.active && ' (removed)', m.email && h('div', { class: 'soft' }, m.email)),
           S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(m); } }, 'Edit'));
       })),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.me.alerts, onchange: function (e) {
+        tap('setAlerts', { on: e.target.checked }, e.target.checked ? 'Emails are on' : 'Emails are off');
+      } }), 'Email me about my challenges and overdue results'),
       h('button', { class: 'btn', onclick: function () { signedOut('You are signed out.'); } }, 'Sign out')
     ];
   }
@@ -463,6 +611,7 @@ var BOOT = <?!= boot ?>;
   function draw() {
     var main = $('main');
     if (!S) return;
+    hideTip();
     lastDrawn = JSON.stringify(S);
     $('new').hidden = $('nav').hidden = false;
     $('nav').replaceChildren.apply($('nav'), Object.keys(TABS).map(function (k) {
