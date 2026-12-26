@@ -45,6 +45,14 @@ h3 { font-size: 20px; line-height: 1.25; font-weight: 750; letter-spacing: -.01e
 .rows { padding-top: 5px; padding-bottom: 5px; gap: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.stages { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--line); }
+.stages button { flex: 1 1 auto; border: 0; border-radius: 11px; background: none; min-height: 44px; padding: 6px 8px; font-weight: 650; font-size: 15px; white-space: nowrap; }
+.stages button[aria-pressed=true] { background: var(--card); }
+.count { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; font-size: 13px; line-height: 22px; text-align: center; font-variant-numeric: tabular-nums; background: var(--fill); }
+.count.mine { background: var(--cue); color: var(--on-cue); }
+.hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 360px) { .stages button { font-size: 13px; padding: 6px 4px; } .count { min-width: 18px; padding: 0 4px; } }
+
 .btn { border: 0; border-radius: 11px; min-height: 44px; padding: 9px 16px; font-weight: 700; background: var(--fill); text-decoration: none; display: inline-grid; place-items: center; }
 .btn.go { background: var(--cue); color: var(--on-cue); }
 .btn.small { min-height: 38px; padding: 6px 12px; font-size: 14px; }
@@ -108,7 +116,7 @@ var BOOT = <?!= boot ?>;
   'use strict';
   var BALLS = ['#f2b705', '#2467c9', '#d43a2f', '#7a4bb3', '#ee7b22', '#1d8a52', '#9b2c3e', '#4a5552'];
   var KEY = 'family-pool-session';
-  var S = null, token = '', tab = 'pools', drafts = {}, busy = false, showAll = false, lastDrawn = '';
+  var S = null, token = '', tab = 'pools', stage = 'open', jumpTo = '', drafts = {}, busy = false, showAll = false, lastDrawn = '';
   var $ = function (id) { return document.getElementById(id); };
 
   /* Builds DOM with textContent only, so family text can never become markup. */
@@ -147,6 +155,9 @@ var BOOT = <?!= boot ?>;
     setBusy(true);
     return server(action, input).then(function (state) {
       S = state;
+      /* Follow a bet when it changes lists, so the reveal or result is right there. */
+      var moved = input.poolId && S.pools.find(function (p) { return p.id === input.poolId; });
+      if (moved && stageOf(moved) !== stage) { stage = stageOf(moved); jumpTo = moved.id; }
       return true;
     }).finally(function () { setBusy(false); }).then(function () {
       if (done) toast(done);
@@ -249,31 +260,44 @@ var BOOT = <?!= boot ?>;
     return p.status === 'offered' ? p.opponentId === S.me.id : sideOf(p) !== -1 && p.claims.length > 0 && !claimed;
   }
 
+  /* Which of the three lists a bet belongs in. An unanswered challenge is still open. */
+  function stageOf(p) {
+    return p.status === 'open' || p.status === 'offered' ? 'open' : p.status === 'closed' ? 'wait' : 'done';
+  }
+  /* Is this bet waiting on the person looking at it? */
+  function needsMe(p) {
+    if (p.opponentId) return live(p) && myTurn(p);
+    return p.status === 'open' ? !myPick(p) || (p.overdue && p.creatorId === S.me.id) : p.status === 'closed' && p.creatorId === S.me.id;
+  }
+  var STAGES = {
+    open: ['Open', 'Nothing is open right now. Post a bet or challenge someone.'],
+    wait: ['Awaiting result', 'No bets are waiting for a result.'],
+    done: ['Finished', 'Finished bets show up here.']
+  };
+
   function poolsView() {
-    var duels = S.pools.filter(live).sort(function (a, b) { return myTurn(b) - myTurn(a); });
-    var open = S.pools.filter(function (p) { return p.status === 'open'; });
-    var waiting = S.pools.filter(function (p) { return p.status === 'closed' && !p.opponentId; });
-    var done = S.pools.filter(function (p) { return p.status === 'settled' || p.status === 'void'; })
-      .sort(function (a, b) { return a.settledAt < b.settledAt ? 1 : -1; });
-    open.sort(function (a, b) { return b.overdue - a.overdue || !!myPick(a) - !!myPick(b); });
-    waiting.sort(function (a, b) { return b.overdue - a.overdue; });
+    var lists = { open: [], wait: [], done: [] };
+    S.pools.forEach(function (p) { lists[stageOf(p)].push(p); });
+    ['open', 'wait'].forEach(function (k) { lists[k].sort(function (a, b) { return needsMe(b) - needsMe(a) || b.overdue - a.overdue; }); });
+    lists.done.sort(function (a, b) { return a.settledAt < b.settledAt ? 1 : -1; });
     var out = [h('div', { class: 'row' },
       h('span', { class: 'line soft' }, S.me.doubleReady ? 'Your Double Down is ready' : 'Double Down used until Monday', info('double')),
       others().length > 0 && h('button', { class: 'btn', onclick: challengeDialog }, 'Challenge someone'))];
-    if (duels.length) out.push(h('h2', {}, 'Challenges'), duels.map(card));
     if (!S.pools.length) {
-      out.push(h('section', { class: 'card' }, h('h3', {}, 'No bets yet'),
+      return out.concat(h('section', { class: 'card' }, h('h3', {}, 'No bets yet'),
         h('p', {}, 'Will it snow by Friday? Who falls asleep first during the movie? Post it and see who calls it.'),
         others().length ? null : h('p', { class: 'soft' }, S.me.admin ? 'Add your family under People first.' : 'Nobody else has been added yet.')));
     }
-    if (open.length) out.push(h('h2', {}, 'Open'), open.map(card));
-    if (waiting.length) out.push(h('h2', {}, 'Waiting for a result'), waiting.map(card));
-    if (done.length) {
-      out.push(h('h2', {}, 'Results'), (showAll ? done : done.slice(0, 10)).map(card));
-      if (!showAll && done.length > 10) {
-        out.push(h('button', { class: 'btn', onclick: function () { showAll = true; draw(); } }, 'Show all ' + done.length + ' results'));
-      }
-    }
+    out.push(h('div', { class: 'stages', role: 'group', 'aria-label': 'Which bets to show' }, Object.keys(STAGES).map(function (k) {
+      var mine = lists[k].filter(needsMe).length;
+      return h('button', { 'aria-pressed': String(k === stage), onclick: function () { stage = k; showAll = false; draw(); } },
+        STAGES[k][0] + ' ', h('span', { class: 'count' + (mine ? ' mine' : '') }, lists[k].length),
+        mine > 0 && h('span', { class: 'hide' }, ', ' + mine + ' waiting on you'));
+    })));
+    var list = lists[stage], cut = stage === 'done' && !showAll && list.length > 10;
+    if (!list.length) out.push(h('section', { class: 'card' }, h('p', {}, STAGES[stage][1])));
+    out.push((cut ? list.slice(0, 10) : list).map(card));
+    if (cut) out.push(h('button', { class: 'btn', onclick: function () { showAll = true; draw(); } }, 'Show all ' + list.length));
     return out;
   }
 
@@ -295,7 +319,7 @@ var BOOT = <?!= boot ?>;
       note = played ? 'Called off by ' + byline(p.settledBy) + '. Nobody loses points.' : (p.settledBy === p.opponentId ? 'Declined by ' : 'Taken back by ') + byline(p.settledBy) + '.';
     } else note = 'Settled by ' + byline(p.settledBy) + ', ' + when(p.settledAt);
     var mine = myPick(p);
-    return h('article', { class: 'card' },
+    return h('article', { class: 'card', id: p.id },
       h('div', {}, h('h3', {}, p.title),
         h('p', { class: 'soft' }, name(p.creatorId) + ' challenged ' + byline(p.opponentId) + ' · ' + amount(p.maxStake) + ' each' +
           (p.dueAt && live(p) && !p.overdue ? ' · Result due ' + when(p.dueAt) : ''))),
@@ -332,7 +356,7 @@ var BOOT = <?!= boot ?>;
       h('p', { class: 'soft' }, 'You say yes, they say no. Everyone can see it. No points move unless they accept.')
     ], function () {
       return act('challenge', { opponentId: who.value, title: title.value, stake: Number(stake.value), dueAt: iso(due) }, 'Challenge sent')
-        .then(function (ok) { if (ok) tab = 'pools'; return ok; });
+        .then(function (ok) { if (ok) { tab = 'pools'; stage = 'open'; } return ok; });
     });
   }
 
@@ -346,7 +370,7 @@ var BOOT = <?!= boot ?>;
     if (p.dueAt && !p.overdue && (open || p.status === 'closed')) meta.push('Result due ' + when(p.dueAt));
     if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Limit ' + amount(p.maxStake) : 'Votes only');
 
-    return h('article', { class: 'card' },
+    return h('article', { class: 'card', id: p.id },
       h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · ')),
         open && h('div', { class: 'line soft' }, p.secret ? 'Secret ballot' : 'Open ballot', info(p.secret ? 'secret' : 'open'))),
       p.details && h('p', { class: 'details' }, p.details),
@@ -491,7 +515,7 @@ var BOOT = <?!= boot ?>;
         showPicks: show.checked,
         groupId: who.value !== '*' && who.value !== 'some' ? who.value : '',
         members: who.value === 'some' ? people.get() : null
-      }, 'Your bet is posted').then(function (ok) { if (ok) tab = 'pools'; return ok; });
+      }, 'Your bet is posted').then(function (ok) { if (ok) { tab = 'pools'; stage = 'open'; } return ok; });
     });
   }
 
@@ -618,6 +642,8 @@ var BOOT = <?!= boot ?>;
       return h('button', { 'aria-current': k === tab ? 'page' : null, onclick: function () { tab = k; draw(); scrollTo(0, 0); } }, TABS[k][0]);
     }));
     main.replaceChildren.apply(main, TABS[tab][1]().flat(3).filter(Boolean));
+    if (jumpTo && $(jumpTo)) $(jumpTo).scrollIntoView({ block: 'center' });
+    jumpTo = '';
   }
 
   function signedOut(message) {
@@ -638,6 +664,7 @@ var BOOT = <?!= boot ?>;
   }
 
   function start() {
+    stage = 'open';
     $('main').replaceChildren(h('p', { class: 'gate' }, 'Loading bets…'));
     var ready = !BOOT.ticket ? resume() : server('signIn', { ticket: BOOT.ticket }).then(function (r) {
       token = r.token; S = r.state;

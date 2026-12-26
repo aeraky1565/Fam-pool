@@ -14,6 +14,7 @@ bragging rights: there is no money or payment anywhere.
 - **Seasons:** standings restart each month and the top person is that month's champion. Only challenges and bets open to everyone count, so the whole family sees the same table. All-time standings are kept too.
 - **Result deadline (optional):** a bet or challenge can promise a result by a date. If it is missed, the bet is marked overdue and the people responsible get one email the next morning. It is never cancelled automatically, so stalling does not save a losing wager. Any admin can enter a late result, except in their own challenge.
 - **Email:** people are emailed when they are challenged, answered, told they lost, or late with a result. Each person can turn this off under People. Personal Google accounts can send to about 100 recipients a day.
+- **Lists:** Bets are split into Open, Awaiting result and Finished. A yellow count means something there is waiting on you.
 - **Results:** the person who posted a bet closes voting, then enters the result. Only an admin can correct it afterwards.
 - **Privacy:** people outside a group bet never receive it, including admins. Admins can see, edit and delete every group, but see a group's bets only if they are in it, and only bets posted after they joined. The owner of the spreadsheet can still open the raw data.
 
