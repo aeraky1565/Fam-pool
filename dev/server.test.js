@@ -487,3 +487,24 @@ test('the poster can add people to an open group bet, and nobody else can', () =
   const sue = f.signIn('sue@gmail.com').data; assert.deepEqual(sue.state.pools.filter(x => x.status === 'open').map(x => x.id).includes(open), true);
   assert.equal(sue.state.pools.some(x => x.id === p), false); must(sue.token, 'pick', { poolId: open, option: 0, stake: 1 });
 });
+
+test('every email is designed, has a plain version, and escapes what people typed', () => {
+  const { f, t, id, must, pool, settle } = setup(), bad = '<img src=x> {link}';
+  must(t.mom, 'saveProfile', { mail: { mine: 'now', fresh: 'now', results: 'now' } }); must(t.dad, 'saveProfile', { mail: { mine: 'now', fresh: 'now', results: 'now' } });
+  f.mail.length = 0;
+  const p = pool('dad', { title: bad, options: [bad + '1', 'No'], members: [id.ana] }); must(t.dad, 'addPeople', { poolId: p, members: [id.mom] });
+  must(t.mom, 'pick', { poolId: p, option: 0, stake: 5 }); must(t.ana, 'pick', { poolId: p, option: 1, stake: 5 }); settle(t.dad, { poolId: p, outcome: 0 });
+  const duel = yes => { const c = must(t.dad, 'challenge', { opponentId: id.mom, title: bad, stake: 1 }).pools[0].id; must(t.mom, 'answerChallenge', { poolId: c, accept: yes }); return c; };
+  duel(false); must(t.dad, 'claim', { poolId: duel(true), won: true });
+  must(t.ben, 'suggestMember', { name: bad, email: 'zed@gmail.com' }); pool('dad', { title: bad });
+  const over = pool('dad', { title: bad, dueAt: new Date(Date.now() + 60000).toISOString() }); f.books.b.getSheetByName('Pools').rows.find(r => r[0] === over)[17] = '2020-01-01T00:00:00.000Z';
+  f.ctx.sendReminders();
+  must(t.mom, 'saveProfile', { mail: { mine: 'day' } }); f.books.b.getSheetByName('Members').rows.find(r => r[1] === 'mo.m')[14] = ''; f.props.LAST_DIGEST = ''; f.ctx.sendReminders();
+  const subjects = f.mail.map(m => m.subject).join('|');
+  for (const s of ['added you to a bet', 'Result:', 'challenged you', 'declined your challenge', 'accepted your challenge', 'says they won', 'wants to invite', 'New bet:', 'overdue', 'Family Pool update']) assert.ok(subjects.includes(s), s + ' missing from ' + subjects);
+  for (const m of f.mail) {
+    assert.match(m.html, /^<table/, m.subject); assert.match(m.html, /href="http:\/\/app\/exec"/, m.subject);
+    assert.equal(/<img|undefined|\[object|NaN/.test(m.html), false, m.subject); assert.ok(m.body.split('\n\nOpen Family Pool')[0].length > 5, m.subject); assert.equal(/undefined|null/.test(m.body), false, m.subject);
+  }
+  assert.match(f.mail.find(m => m.to === 'mo.m@gmail.com' && /Result/.test(m.subject)).html, />You won!<[^]*>\+5</);
+});

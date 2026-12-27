@@ -48,7 +48,7 @@ function shell(api, ticketFor, seed, poolRows, digest) {
   see.addEventListener('click', () => open(sent[0].subject, 'To: ' + sent[0].to + '\n\n' + sent[0].body, sent[0].html));
   document.getElementById('mock-digest').addEventListener('click', () => {
     const body = digest(who + '@example.com');
-    open('Your Family Pool update', body || 'Nothing to send: this person has emails off, or nothing is new.');
+    open('Your Family Pool update', body ? body.text : 'Nothing to send: this person has emails off, or nothing is new.', body && body.html);
   });
   let who = 'mom';
   const run = (ok, bad) => ({ withSuccessHandler: f => run(f, bad), withFailureHandler: f => run(ok, f),
@@ -95,7 +95,9 @@ setup();
 (${shell})(api, function (email) {
   return seal_({ use: 'ticket', email: email, exp: Date.now() + 60000, nonce: Utilities.getUuid() });
 }, ${require('./seed')}, fake.poolRows, function (email) {
-  return byEmail_(email) && digest_(byEmail_(email), { day: true, week: true }, read_('Members'), read_('Pools'), read_('Picks'), Date.now() + 86400000).text;
+  const me = byEmail_(email);
+  const d = me && digest_(me, { day: true, week: true }, read_('Members'), read_('Pools'), read_('Picks'), Date.now() + 86400000);
+  return d && d.text ? { text: d.text, html: cardHtml_(CARDS.digest(d.sections), appUrl_()) } : null;
 });
 })();`);
 html = swap(html, '  start();\n})();', `  window.mockRestart = function () {

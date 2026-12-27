@@ -171,3 +171,67 @@ function inviteHtml_(values) {
   safe.note = safe.note && fill_(INVITE_NOTE_HTML, safe);
   return fill_(INVITE_HTML, safe);
 }
+
+/**
+ * The other emails share one card: {title, lead, bet, options, stats: [[number, label, color]],
+ * sections: [[heading, lines]], tip, button}. Everything is plain text and escaped here.
+ */
+function cardHtml_(c, link) {
+  var e = escapeHtml_, colors = ['#f2b705', '#2467c9', '#d43a2f', '#7a4bb3', '#ee7b22', '#1d8a52', '#9b2c3e', '#4a5552'];
+  function rows(lines, bullet) {
+    return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:6px;">' + lines.map(function (l, i) {
+      return '<tr><td width="' + (bullet ? 22 : 32) + '" valign="top" style="padding:4px 0;color:' + colors[i % 8] + ';">' + (bullet ? '&#9679;'
+        : '<div style="width:22px;height:22px;border-radius:11px;background:' + colors[i % 8] + ';color:#ffffff;font:700 12px/22px Arial,sans-serif;text-align:center;">' + (i + 1) + '</div>') +
+        '</td><td style="padding:4px 0;">' + e(l) + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  return mailShell_(e(c.title),
+    (c.lead ? '<div>' + e(c.lead) + '</div>' : '') +
+    (c.bet ? '<div style="margin-top:14px;padding:14px 16px;background:#f1f5f4;border-radius:12px;"><div style="font-size:19px;line-height:1.3;font-weight:700;">' + e(c.bet) + '</div>' +
+      (c.options ? rows(c.options) : '') + '</div>' : '') +
+    (c.stats ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;"><tr>' + c.stats.map(function (s) {
+      return '<td align="center" style="padding:8px 6px;"><div style="font-size:28px;line-height:1.15;font-weight:800;color:' + (s[2] || '#0f5a4d') + ';">' + e(s[0]) + '</div><div style="font-size:14px;color:#56655f;">' + e(s[1]) + '</div></td>';
+    }).join('') + '</tr></table>' : '') +
+    (c.sections || []).map(function (s) { return '<div style="padding-bottom:16px;"><b>' + e(s[0]) + '</b>' + rows(s[1], true) + '</div>'; }).join('') +
+    (c.tip ? '<div style="padding-top:14px;">' + e(c.tip) + '</div>' : '') +
+    mailButton_(c.button).replace('{link}', function () { return e(link); }) +
+    mailFooter_('You turned these emails on. Choose which ones you get, and how often, under Profile.'));
+}
+
+function cardText_(c) {
+  return [c.lead, c.bet && '"' + c.bet + '"', c.options && c.options.map(function (o) { return '- ' + o; }).join('\n'),
+    c.stats && c.stats.map(function (s) { return s[1] + ': ' + s[0]; }).join('\n'), c.tip].filter(Boolean).join('\n\n');
+}
+
+var CARDS = {
+  bet: function (from, pool, added) {
+    return { title: from + (added ? ' added you to a bet' : ' posted a bet'), lead: 'What do you think?', bet: pool.title, options: pool.options,
+      tip: pool.maxStake === 0 ? 'No points on this one, just your vote and your reputation.' : 'Vote, put some points on it if you feel brave, and be ready to say “I told you so”.', button: 'Vote now' };
+  },
+  challenge: function (from, title, stake) {
+    return { title: from + ' challenged you', lead: from + ' says:', bet: title, stats: [[stake, stake === 1 ? 'point each' : 'points each']],
+      tip: 'Think not? Accept, and the winner takes the points. If you decline, nothing happens.', button: 'Accept or decline' };
+  },
+  answer: function (from, title, yes) {
+    return { title: from + (yes ? ' accepted your challenge' : ' declined your challenge'), lead: yes ? 'It is on!' : 'Not this time. No points move.', bet: title,
+      tip: yes ? 'When it is decided, the loser taps “I lost”. May it not be you.' : 'You can always try again with something they cannot resist.', button: 'Open Family Pool' };
+  },
+  claim: function (from, title) {
+    return { title: from + ' says they won', lead: 'Is that right?', bet: title,
+      tip: 'If it is, be a good sport and tap “I lost”. If not, tap “I won” and an admin will decide.', button: 'Answer them' };
+  },
+  overdue: function (title, duel) {
+    return { title: 'So, who won?', lead: 'The answer is overdue, and the suspense is killing everyone.', bet: title,
+      tip: duel ? 'If you lost, tap “I lost”. It builds character.' : '', button: duel ? 'Settle it' : 'Enter the result' };
+  },
+  suggested: function (from, name, email) {
+    return { title: from + ' wants to invite ' + name, lead: name + ' (' + email + ') gets an invitation only if an admin approves.', button: 'Approve or decline' };
+  },
+  /** net: points won or lost. right: whether they voted for the answer. */
+  result: function (title, answer, net, right) {
+    return { title: net > 0 ? 'You won!' : net < 0 ? 'Ouch.' : right ? 'You called it!' : 'Not this time', lead: 'The answer is in: ' + answer + '.', bet: title,
+      stats: net ? [[(net > 0 ? '+' : '−') + Math.abs(net), 'You ' + (net > 0 ? 'won ' : 'lost ') + Math.abs(net) + (Math.abs(net) === 1 ? ' point' : ' points'), net > 0 ? '#17703f' : '#b3261e']] : null,
+      tip: net > 0 ? 'Gloat responsibly.' : net < 0 ? 'There is always the next one.' : right ? 'No points changed hands, but it counts on your record.' : 'No points lost, only a little pride.', button: 'See who voted what' };
+  },
+  digest: function (sections) { return { title: 'Here is what is new', sections: sections, button: 'Open Family Pool' }; }
+};

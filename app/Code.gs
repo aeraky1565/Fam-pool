@@ -58,7 +58,7 @@ function sendReminders() {
       p.remindedAt = new Date(now).toISOString();
       update_('Pools', p);
       (p.opponentId ? [p.creatorId, p.opponentId] : [p.creatorId]).forEach(function (id) {
-        email_((members[id] || [])[0], 'mine', 'Who won? A result is overdue', '"' + p.title + '"\n\nThe family is waiting for the result.');
+        email_((members[id] || [])[0], 'mine', 'Who won? A result is overdue', CARDS.overdue(p.title, !!p.opponentId));
       });
     });
     sendDigests_(now);
@@ -75,12 +75,12 @@ function sendDigests_(now) {
   members.filter(function (m) { return m.active; }).forEach(function (m) {
     var body = digest_(m, { day: true, week: weekOf_(today) === today }, members, pools, picks, now);
     if (body.nudged) { m.nudged = body.nudged; update_('Members', m); }
-    if (body.text) outbox.push({ to: m.email, subject: 'Your Family Pool update', body: body.text });
+    if (body.text) outbox.push({ to: m.email, subject: 'Your Family Pool update', body: body.text, card: CARDS.digest(body.sections) });
   });
 }
 
 /**
- * One person's digest: {text, nudged}. text is '' when there is nothing to say.
+ * One person's digest: {text, sections, nudged}. text is '' when there is nothing to say.
  * nudged remembers what they were already told is waiting, so each thing is mentioned
  * once, and once more if its result becomes overdue. due: which frequencies go out today.
  */
@@ -94,7 +94,7 @@ function digest_(me, due, members, pools, picks, now) {
     return day && day < today && day >= shiftDay_(today, mail[topic] === 'week' ? -7 : -1);
   }
   function section(topic, title, lines) {
-    if (due[mail[topic]] && lines.length) out.push(title + '\n' + lines.map(function (l) { return '- ' + l; }).join('\n'));
+    if (due[mail[topic]] && lines.length) out.push([title, lines]);
   }
   var told = me.nudged || [], nudged = [];
   function nudge(key, line) {
@@ -124,7 +124,8 @@ function digest_(me, due, members, pools, picks, now) {
   section('joined', 'New in the pool', members.filter(function (m) {
     return me.admin && m.id !== me.id && m.invitedBy && recent(m.joinedAt, 'joined');
   }).map(function (m) { return m.name + ' joined'; }));
-  return { text: out.join('\n\n'), nudged: due[mail.mine] ? nudged : null };
+  var text = out.map(function (s) { return s[0] + '\n' + s[1].map(function (l) { return '- ' + l; }).join('\n'); }).join('\n\n');
+  return { text: text, sections: out, nudged: due[mail.mine] ? nudged : null };
 }
 
 function doGet(e) {
@@ -190,17 +191,18 @@ var ACTIONS = {
     }
     if (audience !== '*' && audience.length < 2) fail_('Pick at least one other person.');
 
-    insert_('Pools', {
+    var pool = {
       id: newId_(), title: text_(input.title, 140, 'Say what the bet is.'),
       details: text_(input.details, 500, ''), options: options,
       audience: audience, audienceName: audienceName, creatorId: me.id,
       createdAt: new Date().toISOString(), closesAt: closesAt,
       maxStake: input.maxStake === '' || input.maxStake == null ? '' : wholePoints_(input.maxStake),
       status: 'open', outcome: '', settledBy: '', settledAt: '', showPicks: input.showPicks === true, dueAt: dueAt
-    });
+    };
+    insert_('Pools', pool);
     read_('Members').forEach(function (m) {
       if (m.id === me.id || (audience !== '*' && audience.indexOf(m.id) === -1)) return;
-      email_(m, 'fresh', 'New bet: ' + text_(input.title, 140, ''), me.name + ' posted a bet. Cast your vote.');
+      email_(m, 'fresh', 'New bet: ' + pool.title, CARDS.bet(me.name, pool));
     });
   },
 
@@ -236,7 +238,7 @@ var ACTIONS = {
     pool.audience = pool.audience.concat(added);
     update_('Pools', pool);
     read_('Members').forEach(function (m) {
-      if (added.indexOf(m.id) !== -1) email_(m, 'fresh', me.name + ' added you to a bet: ' + pool.title, 'Cast your vote before voting ends.');
+      if (added.indexOf(m.id) !== -1) email_(m, 'fresh', me.name + ' added you to a bet: ' + pool.title, CARDS.bet(me.name, pool, true));
     });
   },
 
@@ -279,8 +281,7 @@ var ACTIONS = {
       closesAt: '', maxStake: stake, status: 'offered', outcome: '', settledBy: '', settledAt: '',
       showPicks: true, opponentId: rival.id, claims: [], dueAt: dueAt
     });
-    email_(rival, 'mine', me.name + ' challenged you', me.name + ' says: "' + title + '"\n\n' +
-      'If you think not, accept the challenge. You each put ' + stake + (stake === 1 ? ' point' : ' points') + ' on it.');
+    email_(rival, 'mine', me.name + ' challenged you', CARDS.challenge(me.name, title, stake));
   },
 
   answerChallenge: function (me, input) {
@@ -296,7 +297,7 @@ var ACTIONS = {
     } else {
       finish_(me, pool, 'void', '');
     }
-    email_(find_('Members', pool.creatorId), 'mine', me.name + (input.accept === true ? ' accepted' : ' declined') + ' your challenge', '"' + pool.title + '"');
+    email_(find_('Members', pool.creatorId), 'mine', me.name + (input.accept === true ? ' accepted' : ' declined') + ' your challenge', CARDS.answer(me.name, pool.title, input.accept === true));
   },
 
   /** Losing settles a challenge at once. Winning needs the other side to agree, or an admin who is not in it. */
@@ -308,8 +309,7 @@ var ACTIONS = {
     if (claims.indexOf(me.id) !== -1) return;
     pool.claims = claims.concat(me.id);
     update_('Pools', pool);
-    email_(find_('Members', side ? pool.creatorId : pool.opponentId), 'mine', me.name + ' says they won your challenge',
-      '"' + pool.title + '"\n\nIf that is right, open Family Pool and tap "I lost".');
+    email_(find_('Members', side ? pool.creatorId : pool.opponentId), 'mine', me.name + ' says they won your challenge', CARDS.claim(me.name, pool.title));
   },
 
   saveGroup: function (me, input) {
@@ -395,7 +395,7 @@ var ACTIONS = {
     person.invitedBy = me.id;
     insert_('Members', person);
     read_('Members').filter(function (m) { return m.admin; }).forEach(function (m) {
-      email_(m, 'mine', me.name + ' wants to invite ' + person.name, 'Approve or decline it under People.');
+      email_(m, 'mine', me.name + ' wants to invite ' + person.name, CARDS.suggested(me.name, person.name, person.email));
     });
   },
 
@@ -454,9 +454,9 @@ function finish_(me, pool, status, outcome) {
   if (status !== 'settled') return;
   var picks = read_('Picks').filter(function (p) { return p.poolId === pool.id; }), net = netFor_(pool, picks);
   read_('Members').forEach(function (m) {
-    if (m.id === me.id || !picks.some(function (p) { return p.memberId === m.id; })) return;
-    var n = net[m.id] || 0;
-    email_(m, 'results', 'Result: ' + pool.title, pool.options[outcome] + '.' + (n ? ' You ' + (n > 0 ? 'won ' : 'lost ') + Math.abs(n) + '.' : ''));
+    var mine = picks.filter(function (p) { return p.memberId === m.id; })[0];
+    if (m.id === me.id || !mine) return;
+    email_(m, 'results', 'Result: ' + pool.title, CARDS.result(pool.title, pool.options[outcome], net[m.id] || 0, mine.option === outcome));
   });
 }
 
@@ -481,8 +481,9 @@ function day_(date) { return Utilities.formatDate(date, Session.getScriptTimeZon
 
 /* ---------- email ---------- */
 
-function email_(member, topic, subject, body, html) {
-  if (member && member.active && mailOf_(member)[topic] === 'now') outbox.push({ to: member.email, subject: subject, body: body, html: html });
+/** Queues an email for someone who gets this topic right away. card: see cardHtml_. */
+function email_(member, topic, subject, card) {
+  if (member && member.active && mailOf_(member)[topic] === 'now') outbox.push({ to: member.email, subject: subject, card: card, body: card.text || cardText_(card), html: card.html });
 }
 
 function appUrl_() { return ScriptApp.getService().getUrl(); }
@@ -501,7 +502,7 @@ function sendOutbox_() {
   outbox.splice(0).forEach(function (m) {
     try {
       var options = { name: 'Family Pool' };
-      if (m.html) options.htmlBody = m.html;
+      if (m.html || m.card) options.htmlBody = m.html || cardHtml_(m.card, appUrl_());
       if (m.replyTo) options.replyTo = m.replyTo;
       MailApp.sendEmail(m.to, m.subject, m.invite ? m.body : m.body + '\n\nOpen Family Pool: ' + appUrl_() +
         '\n\nChoose which emails you get, and how often, under Profile.', options);
@@ -644,7 +645,7 @@ function announce_(member) {
   members.forEach(function (m) {
     if (m.id === member.id) return;
     v.by = !from ? '' : from.id === m.id ? 'You' : from.name;
-    email_(m, 'joined', member.name + ' joined Family Pool', joinedText_(v), joinedHtml_(v));
+    email_(m, 'joined', member.name + ' joined Family Pool', { text: joinedText_(v), html: joinedHtml_(v) });
   });
 }
 
