@@ -710,9 +710,12 @@ var BOOT = <?!= boot ?>;
   var TOPICS = [
     ['mine', 'Things waiting on me', 'Challenges, and results I need to enter'],
     ['fresh', 'New bets', 'Bets I can vote on'],
-    ['results', 'Results', 'How my votes turned out']
+    ['results', 'Results', 'How my votes turned out'],
+    ['joined', 'Someone joined', 'When a person you or another admin added signs in for the first time']
   ];
   var OFTEN = [['now', 'Right away'], ['day', 'Once a day'], ['week', 'Once a week'], ['off', 'Never']];
+
+  function topics() { return TOPICS.filter(function (t) { return t[0] in S.me.mail; }); }
 
   function profileView() {
     var n = h('input', { id: 'pn', maxlength: 30, required: true, value: (edits || S.me).name, oninput: function () { edit().name = n.value; saveBar(); } });
@@ -727,13 +730,13 @@ var BOOT = <?!= boot ?>;
         h('h2', {}, 'Your details'),
         h('section', { class: 'card' }, field('pn', 'Name', n), h('p', { class: 'soft' }, 'You sign in as ' + S.me.email + '. Your points belong to that address.')),
         h('h2', {}, 'Emails'),
-        h('section', { class: 'card rows' }, TOPICS.map(function (t) {
+        h('section', { class: 'card rows' }, topics().map(function (t) {
           var pick = h('select', { id: 'mail-' + t[0], onchange: function () { edit().mail[t[0]] = pick.value; saveBar(); } },
             OFTEN.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
           pick.value = (edits || S.me).mail[t[0]];
           return h('div', { class: 'row' }, h('div', {}, h('label', { for: 'mail-' + t[0] }, t[1]), h('div', { class: 'soft' }, t[2])), h('div', { class: 'often' }, pick));
         })),
-        h('p', { class: 'soft' }, 'We never email you unless you ask for it here. Daily emails come around 9 in the morning, weekly ones on Monday, and only when there is something new.')),
+        h('p', { class: 'soft' }, (S.me.admin ? 'Only “Someone joined” starts on, because you are an admin. ' : 'We never email you unless you ask for it here. ') + 'Daily emails come around 9 in the morning, weekly ones on Monday, and only when there is something new.')),
       h('h2', {}, 'Invite'),
       h('section', { class: 'card' }, h('p', {}, S.me.admin ? 'Add someone and they get an email with the link and how to join.' : 'Know someone who should be in on this? Suggest them and an admin will approve.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { inviteDialog(); } }, S.me.admin ? 'Add someone' : 'Suggest someone'))),
@@ -749,7 +752,7 @@ var BOOT = <?!= boot ?>;
 
   /* Profile changes wait in edits until Save, even if you visit another tab in between. */
   function edit() { return edits = edits || { name: S.me.name, mail: Object.assign({}, S.me.mail) }; }
-  function dirty() { return !!edits && (edits.name !== S.me.name || TOPICS.some(function (t) { return edits.mail[t[0]] !== S.me.mail[t[0]]; })); }
+  function dirty() { return !!edits && (edits.name !== S.me.name || topics().some(function (t) { return edits.mail[t[0]] !== S.me.mail[t[0]]; })); }
   function saveBar() { $('savebar').hidden = !dirty(); }
   function saveProfile() { if (dirty()) tap('saveProfile', edits, 'Saved', function () { edits = null; }); }
 

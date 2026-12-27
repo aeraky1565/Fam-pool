@@ -7,7 +7,7 @@
  */
 var TABLES = {
   Members: ['id', 'name', 'email', 'admin', 'active', 'noEmail', 'invitedBy', 'invitedAt', 'joinedAt', 'pending', 'left',
-    'mailMine', 'mailFresh', 'mailResults', 'nudged'],
+    'mailMine', 'mailFresh', 'mailResults', 'nudged', 'mailJoined'],
   Groups: ['id', 'name', 'creatorId', 'members'],
   Pools: ['id', 'title', 'details', 'options', 'audience', 'audienceName', 'creatorId', 'createdAt',
     'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt', 'showPicks', 'opponentId', 'claims', 'dueAt', 'remindedAt'],
@@ -121,6 +121,9 @@ function digest_(me, due, members, pools, picks, now) {
     var net = netFor_(p, byPool[p.id])[me.id] || 0;
     return p.title + ' ' + p.options[p.outcome] + '.' + (net ? ' You ' + (net > 0 ? 'won ' : 'lost ') + Math.abs(net) + '.' : '');
   }));
+  section('joined', 'New in the pool', members.filter(function (m) {
+    return me.admin && m.id !== me.id && m.invitedBy && recent(m.joinedAt, 'joined');
+  }).map(function (m) { return m.name + ' joined'; }));
   return { text: out.join('\n\n'), nudged: due[mail.mine] ? nudged : null };
 }
 
@@ -600,11 +603,19 @@ function signIn_(ticket) {
     signedOut_(data.email + ' is not on the family list. Ask the person who runs the pool to add it.');
   }
   if (!member.joinedAt) {
+    outbox = [];
     withLock_(function () {
       member = find_('Members', member.id);
+      if (member.joinedAt) return; // two sign-ins at once: tell admins only once
       member.joinedAt = new Date().toISOString();
       update_('Members', member);
+      // People from before invitations existed have no invitedBy, and are not news.
+      if (member.invitedBy) read_('Members').forEach(function (m) {
+        if (m.id !== member.id) email_(m, 'joined', member.name + ' joined Family Pool',
+          member.name + ' (' + member.email + ') just signed in for the first time.');
+      });
     });
+    sendOutbox_();
   }
   return {
     token: seal_({ use: 'session', id: member.id, exp: Date.now() + SESSION_DAYS * 86400000 }),

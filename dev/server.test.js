@@ -10,6 +10,7 @@ function setup() {
   const t = { mom }, id = {};
   for (const n of ['dad', 'ana', 'ben']) t[n] = f.signIn(n + '@gmail.com').data.token;
   for (const n in t) id[n] = must(t[n], 'state').me.id;
+  assert.equal(f.mail.length, 3); f.mail.length = 0; // the admin heard about the three who joined
   // Most tests want emails at once; the light defaults have their own test.
   for (const n in t) must(t[n], 'saveProfile', { mail: { mine: 'now', fresh: 'day', results: 'day' } });
   const pool = (who, extra) => must(t[who], 'createPool', { title: 'Rain?', options: ['Yes', 'No'], ...extra }).pools[0].id;
@@ -391,7 +392,7 @@ test('upgrade: rows saved by the live version still load, and emails-off is resp
   assert.deepEqual(s.me.mail, { mine: 'off', fresh: 'off', results: 'off' });
   assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'off', fresh: 'off', results: 'off' });
   assert.equal(must(t.mom, 'state').members.some(m => m.invitedAt || m.pending || m.left), false);
-  f.ctx.setup(); assert.equal(sheet.rows[0].length, 15);
+  f.ctx.setup(); assert.equal(sheet.rows[0].length, 16);
   must(t.mom, 'updateMember', { id: id.ana, admin: true }); must(t.ana, 'updateMember', { id: id.ben, name: 'Benny' });
   no(t.mom, 'updateMember', { id: id.mom, admin: false });
 });
@@ -440,4 +441,24 @@ test('25 points is the most on any bet or challenge, and earlier bigger votes st
   must(t.ana, 'pick', { poolId: p, option: 1, stake: 5 });
   const s = settle(t.mom, { poolId: p, outcome: 1 });
   assert.equal((s && s.standings ? s : must(t.mom, 'state')).standings.find(x => x.id === id.ana).net, 60);
+});
+
+test('admins hear once when someone they added joins', () => {
+  const { f, t, id, must, no } = setup();
+  must(t.mom, 'updateMember', { id: id.dad, admin: true });
+  assert.equal(must(t.dad, 'state').me.mail.joined, 'now'); assert.equal('joined' in must(t.ana, 'state').me.mail, false);
+  must(t.mom, 'addMember', { name: 'Sue', email: 'sue@gmail.com' }); f.mail.length = 0;
+  assert.ok(f.signIn('sue@gmail.com').ok);
+  assert.deepEqual(f.mail.map(m => [m.to, m.subject]).sort(), [['dad@gmail.com', 'Sue joined Family Pool'], ['mo.m@gmail.com', 'Sue joined Family Pool']]);
+  assert.match(f.mail[0].body, /^Sue \(sue@gmail\.com\) just signed in for the first time\./);
+  f.mail.length = 0; assert.ok(f.signIn('sue@gmail.com').ok); assert.equal(f.mail.length, 0);
+  must(t.dad, 'saveProfile', { mail: { joined: 'off' } }); must(t.mom, 'saveProfile', { mail: { joined: 'day' } });
+  must(t.mom, 'addMember', { name: 'Max', email: 'max@gmail.com', invite: false }); f.mail.length = 0;
+  f.mail.fail = true; assert.ok(f.signIn('max@gmail.com').ok); f.mail.fail = false; assert.equal(f.mail.length, 0);
+  const R = n => f.ctx.read_(n), mom = R('Members').find(m => m.id === id.mom);
+  assert.match(f.ctx.digest_(mom, { day: true }, R('Members'), R('Pools'), R('Picks'), Date.now() + 864e5).text, /New in the pool\n(- .*\n)*- Max joined/);
+  // Someone already in from before invitations existed is not announced.
+  must(t.mom, 'saveProfile', { mail: { joined: 'now' } });
+  const row = f.books.b.getSheetByName('Members').rows.find(r => r[0] === id.ben); row[6] = row[7] = row[8] = '';
+  assert.ok(f.signIn('ben@gmail.com').ok); assert.equal(f.mail.length, 0);
 });
