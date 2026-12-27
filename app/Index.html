@@ -233,7 +233,7 @@ var BOOT = <?!= boot ?>;
     show: ['showing picks', 'Off: a secret ballot, hidden even from you until voting closes. On: everyone sees picks as they come in.'],
     closes: ['closing time', 'Voting stops and picks are revealed at this time. Leave it empty to close voting yourself.'],
     due: ['result deadline', 'When you promise to have the result. If you miss it, the bet is marked overdue for everyone to see. Nothing is cancelled and nobody loses points for it.'],
-    limit: ['the points limit', 'The most any one person can wager here. A Double Down can go past it. Enter 0 for a bet that is only votes.']
+    limit: ['points on this bet', '“Up to 10 each” means nobody can risk more than 10 points here, which keeps small bets friendly. A Double Down can go past it. “Just votes” means no points are won or lost, but right calls still count on your record.']
   };
   var tip = null;
   function hideTip() {
@@ -516,7 +516,9 @@ var BOOT = <?!= boot ?>;
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
     var due = h('input', { id: 'pr', type: 'datetime-local' });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
-    var limit = h('input', { id: 'pl', type: 'number', inputmode: 'numeric', min: 0, max: S.stakeLimit, step: 1, placeholder: String(S.stakeLimit) });
+    var limit = h('select', { id: 'pl' }, h('option', { value: '' }, 'Yes, up to ' + S.stakeLimit + ' each'),
+      [50, 25, 10, 5].filter(function (n) { return n < S.stakeLimit; }).map(function (n) { return h('option', { value: n }, 'Yes, up to ' + n + ' each'); }),
+      h('option', { value: '0' }, 'No, just votes'));
     var people = memberChecks([], S.me.id), show = h('input', { type: 'checkbox', id: 'ps' });
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
@@ -530,7 +532,7 @@ var BOOT = <?!= boot ?>;
       h('div', { class: 'line' }, h('label', { class: 'check' }, show, 'Show picks as they come in'), info('show')),
       field('pc', 'Voting closes (optional)', closes, 'closes'),
       field('pr', 'Result due by (optional)', due, 'due'),
-      field('pl', 'Most points per person (0 for votes only)', limit, 'limit'),
+      field('pl', 'Can people bet points on it?', limit, 'limit'),
       field('pd', 'Fine print (optional)', details)
     ], function () {
       return act('createPool', {
