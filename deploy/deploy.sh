@@ -38,7 +38,7 @@ run() { # run <what> <clasp args...>: output goes to $tmp/out; on failure, say w
   fi
 }
 
-run "find the Apps Script project (check its Script ID)" --json list-deployments
+run "open the Apps Script project. The saved ID has ${#SCRIPT_ID} characters and may be wrong, or belong to another Google account. $hint Failed" --json list-deployments
 run "upload the files" push --force
 run "list deployments" --json list-deployments
 mapfile -t ids < <(jq -r '.[] | select(.versionNumber != null) | .deploymentId' "$tmp/out")
