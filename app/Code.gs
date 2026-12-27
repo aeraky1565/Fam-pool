@@ -481,8 +481,8 @@ function day_(date) { return Utilities.formatDate(date, Session.getScriptTimeZon
 
 /* ---------- email ---------- */
 
-function email_(member, topic, subject, body) {
-  if (member && member.active && mailOf_(member)[topic] === 'now') outbox.push({ to: member.email, subject: subject, body: body });
+function email_(member, topic, subject, body, html) {
+  if (member && member.active && mailOf_(member)[topic] === 'now') outbox.push({ to: member.email, subject: subject, body: body, html: html });
 }
 
 function appUrl_() { return ScriptApp.getService().getUrl(); }
@@ -625,10 +625,7 @@ function signIn_(ticket) {
       member.joinedAt = new Date().toISOString();
       update_('Members', member);
       // People from before invitations existed have no invitedBy, and are not news.
-      if (member.invitedBy) read_('Members').forEach(function (m) {
-        if (m.id !== member.id) email_(m, 'joined', member.name + ' joined Family Pool',
-          member.name + ' (' + member.email + ') just signed in for the first time.');
-      });
+      if (member.invitedBy) announce_(member);
     });
     sendOutbox_();
   }
@@ -636,6 +633,19 @@ function signIn_(ticket) {
     token: seal_({ use: 'session', id: member.id, exp: Date.now() + SESSION_DAYS * 86400000 }),
     state: state_(member)
   };
+}
+
+function announce_(member) {
+  var members = read_('Members'), now = Date.now(), v = { name: member.name, email: member.email, link: appUrl_() };
+  v.people = members.filter(function (m) { return m.active && (m.joinedAt || !m.invitedBy); }).length;
+  // Only bets for everyone, so a private bet never leaks into an admin's email.
+  v.bets = read_('Pools').filter(function (p) { return isOpen_(p, now) && p.audience === '*' && !p.opponentId; }).length;
+  var from = members.filter(function (m) { return m.id === member.invitedBy && !m.left; })[0];
+  members.forEach(function (m) {
+    if (m.id === member.id) return;
+    v.by = !from ? '' : from.id === m.id ? 'You' : from.name;
+    email_(m, 'joined', member.name + ' joined Family Pool', joinedText_(v), joinedHtml_(v));
+  });
 }
 
 function session_(token) {

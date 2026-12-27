@@ -96,12 +96,6 @@ function shiftDay_(day, n) { return new Date(Date.parse(day) + n * 86400000).toI
  * inline styles, and no images (which are often blocked). INVITE_TEXT goes along as the plain version.
  */
 var INVITE_HTML = (function () {
-  var font = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;';
-  var balls = [['#f2b705', 1], ['#2467c9', 2], ['#d43a2f', 3]].map(function (b) {
-    return '<td width="30" height="30" align="center" style="width:30px;height:30px;border-radius:15px;background:' + b[0] + ';padding:0;">' +
-      '<div style="width:18px;height:18px;border-radius:9px;background:#ffffff;color:#17211f;font:700 11px/18px Arial,sans-serif;margin:0 auto;">' + b[1] + '</div></td>' +
-      '<td width="5" style="padding:0;"></td>';
-  }).join('');
   var bets = INVITE_BETS.map(function (b, i) {
     return '<tr><td width="22" valign="top" style="padding:3px 0;color:' + ['#f2b705', '#2467c9', '#d43a2f', '#7a4bb3', '#1d8a52'][i % 5] + ';">&#9679;</td><td style="padding:3px 0;">' + b + '</td></tr>';
   }).join('');
@@ -109,20 +103,62 @@ var INVITE_HTML = (function () {
     .map(function (s, i) {
       return '<tr><td width="26" valign="top" style="padding:5px 0;color:#0f5a4d;font-weight:700;">' + (i + 1) + '</td><td style="padding:5px 0;">' + s + '</td></tr>';
     }).join('');
+  return mailShell_('{from} invited you to Family Pool',
+    '<div>Hi {name},</div><div style="padding-top:10px;">It is where we bet on the big questions in life:</div>' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:8px;">' + bets + '</table><div style="padding-top:12px;"><b>It is just for fun.</b> Points keep track of who called it, and who will never hear the end of it.</div>{note}' + mailButton_('Join Family Pool') +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;"><tr><td colspan="2" style="padding-bottom:4px;font-weight:700;">It takes about a minute:</td></tr>' + steps + '</table>' +
+    mailFooter_('<b>Stuck?</b> Just reply to this email and {from} will help.<br>Not expecting this? You can ignore it.'));
+})();
+var INVITE_NOTE_HTML = '<div style="margin-top:16px;padding:12px 16px;background:#f1f5f4;border-radius:12px;white-space:pre-wrap;">{note}<div style="padding-top:4px;font-size:14px;color:#56655f;">{from}</div></div>';
+
+/* Parts shared by the designed emails. */
+function mailShell_(title, inner) {
+  var font = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;';
+  var balls = [['#f2b705', 1], ['#2467c9', 2], ['#d43a2f', 3]].map(function (b) {
+    return '<td width="30" height="30" align="center" style="width:30px;height:30px;border-radius:15px;background:' + b[0] + ';padding:0;">' +
+      '<div style="width:18px;height:18px;border-radius:9px;background:#ffffff;color:#17211f;font:700 11px/18px Arial,sans-serif;margin:0 auto;">' + b[1] + '</div></td>' +
+      '<td width="5" style="padding:0;"></td>';
+  }).join('');
   return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9efed;' + font + 'font-size:16px;line-height:1.5;color:#17211f;"><tr><td align="center" style="padding:20px 12px;">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;text-align:left;">' +
     '<tr><td style="background:#0f5a4d;padding:22px 24px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' + balls + '</tr></table>' +
-    '<div style="color:#ffffff;font-size:25px;line-height:1.2;font-weight:800;padding-top:12px;">{from} invited you to Family Pool</div></td></tr>' +
-    '<tr><td style="padding:22px 24px 24px;">' +
-    '<div>Hi {name},</div><div style="padding-top:10px;">It is where we bet on the big questions in life:</div>' +
-    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:8px;">' + bets + '</table><div style="padding-top:12px;"><b>It is just for fun.</b> Points keep track of who called it, and who will never hear the end of it.</div>{note}' +
-    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 18px;"><tr><td style="background:#ffd23f;border-radius:12px;">' +
-    '<a href="{link}" style="display:inline-block;padding:14px 26px;color:#17211f;font-weight:700;font-size:17px;text-decoration:none;">Join Family Pool</a></td></tr></table>' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;"><tr><td colspan="2" style="padding-bottom:4px;font-weight:700;">It takes about a minute:</td></tr>' + steps + '</table>' +
-    '<div style="border-top:1px solid #d3dcd9;margin-top:18px;padding-top:14px;font-size:14px;color:#56655f;"><b>Stuck?</b> Just reply to this email and {from} will help.' +
-    '<br>Not expecting this? You can ignore it.</div></td></tr></table></td></tr></table>';
-})();
-var INVITE_NOTE_HTML = '<div style="margin-top:16px;padding:12px 16px;background:#f1f5f4;border-radius:12px;white-space:pre-wrap;">{note}<div style="padding-top:4px;font-size:14px;color:#56655f;">{from}</div></div>';
+    '<div style="color:#ffffff;font-size:25px;line-height:1.2;font-weight:800;padding-top:12px;">' + title + '</div></td></tr>' +
+    '<tr><td style="padding:22px 24px 24px;">' + inner + '</td></tr></table></td></tr></table>';
+}
+function mailButton_(label) {
+  return '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 18px;"><tr><td style="background:#ffd23f;border-radius:12px;">' +
+    '<a href="{link}" style="display:inline-block;padding:14px 26px;color:#17211f;font-weight:700;font-size:17px;text-decoration:none;">' + label + '</a></td></tr></table>';
+}
+function mailFooter_(inner) {
+  return '<div style="border-top:1px solid #d3dcd9;margin-top:18px;padding-top:14px;font-size:14px;color:#56655f;">' + inner + '</div>';
+}
+
+/** What admins get when someone signs in for the first time. v: name, email, by ('Mom', 'You' or ''), link (plain text), people, bets (numbers). */
+function joinedText_(v) {
+  return v.name + ' (' + v.email + ') just signed in for the first time.' + (v.by ? ' ' + v.by + ' added them.' : '') + '\n\n' +
+    'That makes ' + v.people + ' of you in the pool' + (v.bets ? ', with ' + v.bets + ' open bet' + (v.bets === 1 ? '' : 's') + ' to vote on.' : '.') +
+    '\n\nGive them a proper welcome: challenge them before they learn the rules, or post a bet they cannot resist.';
+}
+function joinedHtml_(v) {
+  var safe = {};
+  Object.keys(v).forEach(function (k) { safe[k] = escapeHtml_(v[k]); });
+  safe.initial = escapeHtml_(Array.from(String(v.name))[0].toUpperCase());
+  function stat(n, label) {
+    return '<td width="50%" align="center" style="padding:12px 6px;"><div style="font-size:28px;line-height:1.1;font-weight:800;color:#0f5a4d;">' + n + '</div><div style="font-size:14px;color:#56655f;">' + label + '</div></td>';
+  }
+  var ideas = [['#d43a2f', 'Challenge them one on one, before they learn the rules.'], ['#2467c9', 'Post a bet they cannot resist.'], ['#7a4bb3', 'Remind them that the points are fake but the bragging is real.']].map(function (r) {
+    return '<tr><td width="22" valign="top" style="padding:3px 0;color:' + r[0] + ';">&#9679;</td><td style="padding:3px 0;">' + r[1] + '</td></tr>';
+  }).join('');
+  return fill_(mailShell_('{name} is in!',
+    '<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="48" height="48" align="center" style="width:48px;height:48px;border-radius:24px;background:#ffd23f;font-size:22px;font-weight:800;">{initial}</td>' +
+    '<td style="padding-left:14px;"><b>{name}</b><div style="font-size:14px;color:#56655f;">{email}</div></td></tr></table>' +
+    '<div style="padding-top:14px;">' + (v.by ? '{by} added them, and they' : 'They') + ' just signed in for the first time.</div>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;background:#f1f5f4;border-radius:12px;"><tr>' +
+    stat('{people}', 'in the pool now') + stat('{bets}', v.bets === 1 ? 'open bet' : 'open bets') + '</tr></table>' +
+    '<div style="padding-top:16px;font-weight:700;">Give them a proper welcome</div><table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:4px;">' + ideas + '</table>' +
+    mailButton_('Open Family Pool') +
+    mailFooter_('You get this because you are an admin. To change that, open Profile and look for “Someone joined”.')), safe);
+}
 
 function escapeHtml_(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

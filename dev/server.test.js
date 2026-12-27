@@ -444,13 +444,18 @@ test('25 points is the most on any bet or challenge, and earlier bigger votes st
 });
 
 test('admins hear once when someone they added joins', () => {
-  const { f, t, id, must, no } = setup();
+  const { f, t, id, must, no, pool } = setup();
   must(t.mom, 'updateMember', { id: id.dad, admin: true });
   assert.equal(must(t.dad, 'state').me.mail.joined, 'now'); assert.equal('joined' in must(t.ana, 'state').me.mail, false);
+  pool('ana'); pool('ana', { members: [id.ben] }); // the private one must not be counted
   must(t.mom, 'addMember', { name: 'Sue', email: 'sue@gmail.com' }); f.mail.length = 0;
   assert.ok(f.signIn('sue@gmail.com').ok);
   assert.deepEqual(f.mail.map(m => [m.to, m.subject]).sort(), [['dad@gmail.com', 'Sue joined Family Pool'], ['mo.m@gmail.com', 'Sue joined Family Pool']]);
-  assert.match(f.mail[0].body, /^Sue \(sue@gmail\.com\) just signed in for the first time\./);
+  const to = who => f.mail.find(m => m.to === who + '@gmail.com');
+  assert.match(to('mo.m').body, /^Sue \(sue@gmail\.com\) just signed in for the first time\. You added them\./); assert.match(to('dad').html, />mo\.m added them, and they just signed in/);
+  assert.match(to('dad').body, /That makes 5 of you in the pool, with 1 open bet to vote on\./); assert.match(to('dad').html, />Sue is in!</);
+  assert.equal(/\{\w+\}/.test(to('dad').html), false);
+  assert.equal(/<img|<u>/.test(f.ctx.joinedHtml_({ name: '<img src=x>', email: '"><u>', by: '<u>', link: 'x', people: 1, bets: 0 })), false);
   f.mail.length = 0; assert.ok(f.signIn('sue@gmail.com').ok); assert.equal(f.mail.length, 0);
   must(t.dad, 'saveProfile', { mail: { joined: 'off' } }); must(t.mom, 'saveProfile', { mail: { joined: 'day' } });
   must(t.mom, 'addMember', { name: 'Max', email: 'max@gmail.com', invite: false }); f.mail.length = 0;
