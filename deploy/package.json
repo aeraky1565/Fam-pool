@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Pinned deploy tool used by .github/workflows/deploy.yml",
+  "dependencies": { "@google/clasp": "3.4.1" }
+}

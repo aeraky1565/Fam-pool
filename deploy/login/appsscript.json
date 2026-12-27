@@ -1,0 +1,7 @@
+{
+  "timeZone": "Etc/UTC",
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/script.projects",
+    "https://www.googleapis.com/auth/script.deployments"
+  ]
+}

@@ -27,21 +27,36 @@ signed, single-use ticket to `app/`, which runs as you and keeps the spreadsheet
 
 ## Set up (once)
 
-At [script.google.com](https://script.google.com), using the account that will own the pool:
+After this, every change merged to `main` deploys itself. Use the Google account that will own the pool.
 
-1. **Create the main app.** New project named `Family Pool`. Add the files from `app/`: `Code.gs`, `Logic.gs`, `Summary.gs` and `Index.html`. In Project Settings, turn on "Show appsscript.json" and paste that file too.
-2. **Run `setup`** from the editor and approve access. It lets the app send email as you, schedules a daily check for overdue results, creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties.
-3. **Deploy** > New deployment > Web app. Execute as **Me**, access **Anyone with a Google account**. Copy the `/exec` URL.
-4. **Create the gate.** Second project named `Family Pool sign-in`, with both files from `gate/`. Add two script properties:
-   - `AUTH_SECRET`: the same value as in the main app
-   - `APP_URL`: the main app's `/exec` URL
-5. **Deploy the gate** as a web app. Execute as **User accessing the web app**, access **Anyone with a Google account**. Copy its `/exec` URL.
-6. **Connect them.** In the main app's script properties, add `GATE_URL` with the gate's `/exec` URL.
-7. Open the main app's URL, sign in, and add your family under **People**. Send them that same URL.
+1. **Turn on the Apps Script API** at [script.google.com/home/usersettings](https://script.google.com/home/usersettings).
+2. **Create two empty projects** at [script.google.com](https://script.google.com): `Family Pool` and `Family Pool sign-in`. Copy each one's **Script ID** from Project Settings. No need to copy any code.
+3. **Get a deploy login.** In [Cloud Shell](https://shell.cloud.google.com) (a terminal in your browser), or any computer with Node 20 or later, run the command below. Open the link it prints and approve. The browser then lands on a page that will not load, which is expected: copy that page's full address back into the terminal.
+   ```
+   git clone https://github.com/aeraky1565/Fam-pool && Fam-pool/deploy/login.sh
+   ```
+4. **Add three repository secrets** on GitHub, under Settings > Secrets and variables > Actions:
+
+   | Secret | Value |
+   |---|---|
+   | `CLASPRC_JSON` | the text `login.sh` printed |
+   | `APP_SCRIPT_ID` | Script ID of `Family Pool` |
+   | `GATE_SCRIPT_ID` | Script ID of `Family Pool sign-in` |
+
+5. **Deploy:** merge to `main`, or run "Deploy to Google Apps Script" from the Actions tab.
+6. **Approve the app.** Reload the `Family Pool` project, open `Code.gs`, run `setup` and approve access. It lets the app send email as you, schedules a daily check for overdue results, creates a `Family Pool data` spreadsheet, makes you the admin, and saves an `AUTH_SECRET` under Project Settings > Script properties. Google requires a person for this step.
+7. **Connect the two.** Each project's link is under Deploy > Manage deployments. Under Project Settings > Script properties, add:
+   - in `Family Pool sign-in`: `AUTH_SECRET` (same value as in `Family Pool`) and `APP_URL` (the `Family Pool` link)
+   - in `Family Pool`: `GATE_URL` (the `Family Pool sign-in` link)
+8. Open the `Family Pool` link, sign in, and add your family under **People**. Send them that same link.
+
+If a later change needs a new Google permission, run `setup` again to approve it.
+
+The deploy login can change any Apps Script project in that Google account, so treat it like a password.
+It cannot read your email, Drive or spreadsheets directly, but code it deploys runs with whatever you approve in step 6. To cancel
+it, remove clasp at [myaccount.google.com/connections](https://myaccount.google.com/connections) and delete the secret.
 
 Do not share either script project or the spreadsheet: anyone who can open them can read `AUTH_SECRET` or edit the data.
-
-To publish code changes, use Deploy > Manage deployments > Edit > New version, which keeps the URL the same.
 
 ## The spreadsheet
 
