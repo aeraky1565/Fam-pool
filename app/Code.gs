@@ -163,11 +163,11 @@ var ACTIONS = {
   createPool: function (me, input) {
     var options = (Array.isArray(input.options) ? input.options : [])
       .map(function (o) { return text_(o, 60, ''); }).filter(String);
-    if (options.length < 2 || options.length > 8) fail_('Give between 2 and 8 possible outcomes.');
+    if (options.length < 2 || options.length > 8) fail_('Give people between 2 and 8 choices.');
     var seen = {};
     options.forEach(function (o) {
       var k = '$' + o.toLowerCase();
-      if (seen[k]) fail_('Two outcomes are the same: ' + o);
+      if (seen[k]) fail_('Two choices are the same: ' + o);
       seen[k] = true;
     });
 
@@ -207,7 +207,7 @@ var ACTIONS = {
     optionOf_(pool, input.option);
     var stake = wholePoints_(input.stake || 0);
     if (pool.maxStake !== '' && stake > pool.maxStake) {
-      fail_(pool.maxStake === 0 ? 'This pool is votes only.' : 'The limit here is ' + pool.maxStake + '.');
+      fail_(pool.maxStake === 0 ? 'This bet is just votes, without points.' : 'You can put up to ' + pool.maxStake + ' points on this bet.');
     }
     var picks = read_('Picks'), now = new Date().toISOString();
     var old = picks.filter(function (p) { return p.poolId === pool.id && p.memberId === me.id; })[0];
@@ -659,7 +659,7 @@ function text_(value, max, required) {
 function wholePoints_(value) {
   var n = Number(value);
   if (n < 0 || Math.floor(n) !== n || !(n <= STAKE_LIMIT)) {
-    fail_('Wagers are whole numbers from 0 to ' + STAKE_LIMIT + '.');
+    fail_('Points are whole numbers from 0 to ' + STAKE_LIMIT + '.');
   }
   return n;
 }
@@ -673,7 +673,7 @@ function future_(value, message) {
 }
 
 function optionOf_(pool, i) {
-  if (typeof i !== 'number' || Math.floor(i) !== i || i < 0 || i >= pool.options.length) fail_('Pick one of the outcomes.');
+  if (typeof i !== 'number' || Math.floor(i) !== i || i < 0 || i >= pool.options.length) fail_('Pick one of the choices.');
 }
 
 function poolFor_(me, id) {

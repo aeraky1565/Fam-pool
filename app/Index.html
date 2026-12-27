@@ -223,17 +223,17 @@ var BOOT = <?!= boot ?>;
 
   /* ---------- info tips: hover with a mouse, tap on a phone ---------- */
   var HELP = {
-    secret: ['secret ballot', 'Nobody sees who picked what until voting closes, not even the person who posted it. You can see who has voted and the total points.'],
-    open: ['open ballot', 'Everyone in this bet can see each pick and wager as it comes in.'],
-    points: ['points', 'What you put at risk. Losers’ points are split among the winners, and bigger wagers get a bigger share. Leave it empty to just vote. If nobody wagers on the other side, or on the winner, you get your points back.'],
-    double: ['Double Down', 'Doubles your wager on this bet, win or lose. You get one a week, from Monday to Sunday. It stays hidden until a secret ballot is revealed.'],
-    challenge: ['challenges', 'One against one. You both put down the same points. Whoever loses taps “I lost” to settle it. If you both say you won, an admin who is not in it decides.'],
-    outcomes: ['outcomes', 'List everything that could happen, from 2 to 8 choices. Each person picks one.'],
-    who: ['who can see it', 'Only the people you choose can see the bet or vote. Bets open to everyone also count toward the monthly season.'],
-    show: ['showing picks', 'Off: a secret ballot, hidden even from you until voting closes. On: everyone sees picks as they come in.'],
-    closes: ['closing time', 'Voting stops and picks are revealed at this time. Leave it empty to close voting yourself.'],
-    due: ['result deadline', 'When you promise to have the result. If you miss it, the bet is marked overdue for everyone to see. Nothing is cancelled and nobody loses points for it.'],
-    limit: ['points on this bet', '“Up to 10 each” means nobody can risk more than 10 points here, which keeps small bets friendly. A Double Down can go past it. “Just votes” means no points are won or lost, but right calls still count on your record.']
+    secret: ['secret votes', 'Nobody can see how anyone voted until voting ends, not even the person who posted the bet. You can only see who has voted, and how many points are in.'],
+    open: ['open votes', 'Everyone in this bet can see each vote, and the points on it, right away.'],
+    points: ['points', 'How sure are you? If you are right, you keep these and win a share of the losers’ points. If you are wrong, you lose them. Leave it empty to just vote.'],
+    double: ['Double Down', 'Makes your points count twice, whether you win or lose. You get one a week, and a new one every Monday. Nobody sees you used it until the votes are shown.'],
+    challenge: ['challenges', 'You against one other person, with the same points each. The loser taps “I lost” and the winner gets the points. If you both say you won, an admin who is not in it decides.'],
+    outcomes: ['the choices', 'List what could happen, like Yes and No, or Mom, Dad and Ana. You can have 2 to 8. Each person votes for one.'],
+    who: ['who this is for', 'Only these people can see the bet and vote. Bets for everyone also count in the monthly standings.'],
+    show: ['seeing votes early', 'Leave this off and votes stay secret until voting ends, so nobody copies anybody. Turn it on and everyone sees each vote as it happens.'],
+    closes: ['when voting stops', 'After this time nobody can vote, and all votes are shown. Leave it empty and you end the voting yourself with a button.'],
+    due: ['the answer date', 'When you expect to know what happened, so people are not left waiting. If you are late, the bet is marked overdue. Nobody loses points for that.'],
+    limit: ['points on this bet', '“Up to 10 each” means nobody can put more than 10 points on it, though a Double Down still counts twice. “Just votes” means no points are won or lost, but right answers still count on your record.']
   };
   var tip = null;
   function hideTip() {
@@ -377,7 +377,7 @@ var BOOT = <?!= boot ?>;
     var due = h('input', { id: 'cd', type: 'datetime-local' });
     dialog('Challenge someone', 'Send challenge', [
       field('cw', 'Who?', who), field('ct', 'What do you say will happen?', title), field('cs', 'Points each', stake, 'challenge'),
-      field('cd', 'Result due by (optional)', due, 'due'),
+      field('cd', 'When will we know? (optional)', due, 'due'),
       h('p', { class: 'soft' }, 'You say yes, they say no. Everyone can see it. No points move unless they accept.')
     ], function () {
       return act('challenge', { opponentId: who.value, title: title.value, stake: Number(stake.value), dueAt: iso(due) }, 'Challenge sent')
@@ -391,24 +391,24 @@ var BOOT = <?!= boot ?>;
     var chosen = d ? d.option : mine ? mine.option : -1;
     var meta = [p.creatorId === S.me.id ? 'Posted by you' : 'Posted by ' + name(p.creatorId),
       p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ')];
-    if (open) meta.push(p.closesAt ? 'Closes ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you close it' : name(p.creatorId) + ' closes it'));
-    if (p.dueAt && !p.overdue && (open || p.status === 'closed')) meta.push('Result due ' + when(p.dueAt));
-    if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Limit ' + amount(p.maxStake) : 'Votes only');
+    if (open) meta.push(p.closesAt ? 'Voting ends ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you end voting' : name(p.creatorId) + ' ends voting'));
+    if (p.dueAt && !p.overdue && (open || p.status === 'closed')) meta.push('Answer due ' + when(p.dueAt));
+    if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Up to ' + amount(p.maxStake) + ' each' : 'Just votes');
 
     return h('article', { class: 'card', id: p.id },
       h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · ')),
-        open && h('div', { class: 'line soft' }, p.secret ? 'Secret ballot' : 'Open ballot', info(p.secret ? 'secret' : 'open'))),
+        open && h('div', { class: 'line soft' }, p.secret ? 'Secret votes' : 'Open votes', info(p.secret ? 'secret' : 'open'))),
       p.details && h('p', { class: 'details' }, p.details),
       h('div', { class: 'opts' }, p.options.map(function (label, i) { return option(p, label, i, chosen, open); })),
       h('div', { class: 'row' },
         h('span', { class: 'soft' }, plural(p.picks.length, 'vote') + (total ? ' · ' + amount(total) + ' in the pot' : '')),
-        p.status === 'settled' && mine && mine.stake > 0 && h('span', { class: tone(mine.net) }, mine.net ? signed(mine.net) : 'Wager returned')),
+        p.status === 'settled' && mine && mine.stake > 0 && h('span', { class: tone(mine.net) }, mine.net ? signed(mine.net) : 'Points returned')),
       p.secret && h('p', { class: 'soft' },
         p.picks.length > 0 && 'Voted: ' + p.picks.map(function (k) { return name(k.memberId); }).join(', ') + '. ',
         waitingOn(p).length > 0 && 'Still to vote: ' + waitingOn(p).join(', ') + '. ',
-        'Picks are revealed when voting closes.'),
+        'Votes are shown when voting ends.'),
       p.overdue && overdue(p),
-      p.status === 'void' && h('p', { class: 'soft' }, 'Called off by ' + byline(p.settledBy) + '. All wagers returned.'),
+      p.status === 'void' && h('p', { class: 'soft' }, 'Called off by ' + byline(p.settledBy) + '. All points returned.'),
       p.status === 'settled' && h('p', { class: 'soft' }, 'Result entered by ' + byline(p.settledBy) + ', ' + when(p.settledAt)),
       open && d && slip(p, d, mine),
       p.canManage && manage(p));
@@ -446,21 +446,21 @@ var BOOT = <?!= boot ?>;
       var against = 0, same = 0;
       rest.forEach(function (k) { if (k.option === d.option) same += pts(k); else against += pts(k); });
       hint.textContent = !(stake > 0) ? 'Leave points empty to just vote.'
-        : p.secret ? 'You could lose ' + amount(stake) + '. What you could win stays hidden until picks close.'
+        : p.secret ? 'You could lose ' + amount(stake) + '. What you could win stays hidden until voting ends.'
         : against ? 'As it stands, you would win about ' + amount(Math.round(against * stake / (same + stake))) + ' or lose ' + amount(stake) + '.'
-        : 'Nobody has wagered against this yet. If nobody does, you get your points back.';
+        : 'Nobody has put points against this yet. If nobody does, you get your points back.';
     }
     update();
     var votesOnly = p.maxStake === 0;
     return h('form', { class: 'slip', onsubmit: function (e) {
       e.preventDefault();
-      tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0), doubled: !votesOnly && d.doubled }, 'Your pick is in', function () { delete drafts[p.id]; });
+      tap('pick', { poolId: p.id, option: d.option, stake: votesOnly ? 0 : Number(d.stake || 0), doubled: !votesOnly && d.doubled }, 'Your vote is in', function () { delete drafts[p.id]; });
     } },
       h('div', { class: 'stake' },
         !votesOnly && h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { for: 'w' + p.id }, 'Points'), info('points')),
           h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? S.stakeLimit : p.maxStake,
             placeholder: '0', value: d.stake, oninput: function (e) { d.stake = e.target.value; update(); } })),
-        h('button', { class: 'btn go' }, mine ? 'Change my pick' : 'Place my pick'),
+        h('button', { class: 'btn go' }, mine ? 'Change my vote' : 'Vote'),
         h('button', { class: 'btn', type: 'button', onclick: function () { delete drafts[p.id]; draw(); } }, 'Cancel')),
       !votesOnly && (S.me.doubleReady || (mine && mine.doubled)) && h('div', { class: 'line' }, h('label', { class: 'check' },
         h('input', { type: 'checkbox', checked: d.doubled, onchange: function (e) { d.doubled = e.target.checked; update(); } }),
@@ -472,18 +472,18 @@ var BOOT = <?!= boot ?>;
     var done = p.status === 'settled' || p.status === 'void';
     return h('div', { class: 'actions' },
       p.status !== 'open' && h('button', { class: 'btn small', onclick: function () { settleDialog(p); } }, done ? 'Correct the result' : 'Enter the result'),
-      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { closeDialog(p); } }, p.secret ? 'Close and reveal picks' : 'Close picks'),
+      p.status === 'open' && h('button', { class: 'btn small', onclick: function () { closeDialog(p); } }, p.secret ? 'End voting and show votes' : 'End voting'),
       p.status === 'open' && h('button', { class: 'btn small', onclick: function () { voidDialog(p); } }, 'Call it off'));
   }
 
   function closeDialog(p) {
     var left = waitingOn(p);
-    dialog(p.secret ? 'Close voting and reveal every pick?' : 'Close voting?', p.secret ? 'Close and reveal' : 'Close picks', [
-      h('p', {}, (left.length ? 'Still to vote: ' + left.join(', ') + '. ' : 'Everyone has voted. ') + 'Voting cannot be reopened.')
-    ], function () { return act('closePool', { poolId: p.id }, p.secret ? 'The picks are in the open' : 'Picks are closed'); });
+    dialog(p.secret ? 'End voting and show every vote?' : 'End voting?', p.secret ? 'End and show' : 'End it', [
+      h('p', {}, (left.length ? 'Still to vote: ' + left.join(', ') + '. ' : 'Everyone has voted. ') + 'Voting cannot start again.')
+    ], function () { return act('closePool', { poolId: p.id }, p.secret ? 'Here are the votes' : 'Voting has ended'); });
   }
   function voidDialog(p) {
-    dialog('Call this bet off?', 'Call it off', [h('p', {}, 'Voting stops, any secret picks are shown, and all points go back.')],
+    dialog('Call this bet off?', 'Call it off', [h('p', {}, 'Voting stops, any secret votes are shown, and all points go back.')],
       function () { return act('voidPool', { poolId: p.id }, 'Bet called off'); });
   }
 
@@ -495,7 +495,7 @@ var BOOT = <?!= boot ?>;
         p.options.map(function (o, i) {
           return h('label', { class: 'check' }, h('input', { type: 'radio', name: 'r', required: true, onchange: function () { pick = i; } }), ball(i), o);
         }),
-        p.status !== 'void' && h('label', { class: 'check' }, h('input', { type: 'radio', name: 'r', required: true, onchange: function () { pick = 'void'; } }), 'Call it off and return all wagers'))
+        p.status !== 'void' && h('label', { class: 'check' }, h('input', { type: 'radio', name: 'r', required: true, onchange: function () { pick = 'void'; } }), 'Call it off and give all points back'))
     ], function () {
       return pick === 'void' ? act('voidPool', { poolId: p.id }, 'Bet called off') : act('settlePool', { poolId: p.id, outcome: pick }, 'Result saved');
     });
@@ -504,16 +504,16 @@ var BOOT = <?!= boot ?>;
   /* ---------- new bet ---------- */
   function newPool() {
     var options = ['Yes', 'No'], list = h('div', { class: 'opts' });
-    var add = h('button', { class: 'btn small', type: 'button', onclick: function () { options.push(''); paint(); list.lastChild.querySelector('input').focus(); } }, 'Add an outcome');
+    var add = h('button', { class: 'btn small', type: 'button', onclick: function () { options.push(''); paint(); list.lastChild.querySelector('input').focus(); } }, 'Add another choice');
     function paint() {
       list.replaceChildren.apply(list, options.map(function (o, i) {
-        return h('div', { class: 'outcome' }, ball(i), h('input', { value: o, maxlength: 60, required: i < 2, 'aria-label': 'Outcome ' + (i + 1), oninput: function (e) { options[i] = e.target.value; } }));
+        return h('div', { class: 'outcome' }, ball(i), h('input', { value: o, maxlength: 60, required: i < 2, 'aria-label': 'Choice ' + (i + 1), oninput: function (e) { options[i] = e.target.value; } }));
       }));
       add.hidden = options.length >= 8;
     }
     paint();
     var title = h('input', { id: 'pt', maxlength: 140, required: true, placeholder: 'Will it snow by Friday?' });
-    var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2 });
+    var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2, placeholder: 'It has to stick to the ground to count.' });
     var due = h('input', { id: 'pr', type: 'datetime-local' });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
     var limit = h('select', { id: 'pl' }, h('option', { value: '' }, 'Yes, up to ' + S.stakeLimit + ' each'),
@@ -527,13 +527,13 @@ var BOOT = <?!= boot ?>;
       h('option', { value: 'some' }, 'Pick people…'));
     dialog('Post a bet', 'Post it', [
       field('pt', 'What is the bet?', title),
-      h('fieldset', {}, h('legend', {}, h('span', { class: 'line' }, 'Possible outcomes', info('outcomes'))), list, add),
-      field('pw', 'Who can see it and vote?', who, 'who'), pickBox,
-      h('div', { class: 'line' }, h('label', { class: 'check' }, show, 'Show picks as they come in'), info('show')),
-      field('pc', 'Voting closes (optional)', closes, 'closes'),
-      field('pr', 'Result due by (optional)', due, 'due'),
-      field('pl', 'Can people bet points on it?', limit, 'limit'),
-      field('pd', 'Fine print (optional)', details)
+      h('fieldset', {}, h('legend', {}, h('span', { class: 'line' }, 'What can people choose from?', info('outcomes'))), list, add),
+      field('pw', 'Who is this for?', who, 'who'), pickBox,
+      h('div', { class: 'line' }, h('label', { class: 'check' }, show, 'Show votes right away'), info('show')),
+      field('pc', 'When does voting stop? (optional)', closes, 'closes'),
+      field('pr', 'When will we know? (optional)', due, 'due'),
+      field('pl', 'Can people put points on it?', limit, 'limit'),
+      field('pd', 'Anything to add? (optional)', details)
     ], function () {
       return act('createPool', {
         title: title.value, details: details.value, options: options,
@@ -616,7 +616,7 @@ var BOOT = <?!= boot ?>;
         ['Double Down', 'counts your points twice, win or lose. You get one a week.'],
         ['Challenge', 'someone one on one: same points each, winner takes them.'],
         ['A new season', 'starts every month at zero. Most points at the end is champion. Your all-time score keeps going.'],
-        ['Calls right', 'counts every correct pick, even with zero points on it.']
+        ['Calls right', 'counts every correct vote, even with zero points on it.']
       ].map(function (r) { return h('li', {}, h('b', {}, r[0]), ' ' + r[1]); })),
       h('div', { class: 'actions' }, h('button', { class: 'btn go', onclick: function () { d.close(); } }, 'Got it')));
     document.body.append(d);
@@ -710,7 +710,7 @@ var BOOT = <?!= boot ?>;
   var TOPICS = [
     ['mine', 'Things waiting on me', 'Challenges, and results I need to enter'],
     ['fresh', 'New bets', 'Bets I can vote on'],
-    ['results', 'Results', 'How my picks turned out']
+    ['results', 'Results', 'How my votes turned out']
   ];
   var OFTEN = [['now', 'Right away'], ['day', 'Once a day'], ['week', 'Once a week'], ['off', 'Never']];
 

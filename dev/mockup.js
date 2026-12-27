@@ -69,7 +69,7 @@ const light = vars(/^:root \{([\s\S]*?)\n\}/m), dark = vars(/@media \(prefers-co
 html = swap(html, '<head>', `<head>
 <meta charset="utf-8">
 <title>Family Pool mockup</title>
-<meta name="claude:search" content="Clickable mockup of Family Pool, a private family betting app played for points. Switch between made-up family members, post bets, vote in secret, wager points, Double Down, challenge each other and see monthly standings and groups. Info buttons explain each option. Includes email invitations and a profile page with email frequency and account deletion. Phone-style green page with numbered pool balls for each outcome.">
+<meta name="claude:search" content="Clickable mockup of Family Pool, a private family betting app played for points. Switch between made-up family members, post bets, vote in secret, put points on it, Double Down, challenge each other and see monthly standings and groups. Info buttons explain each option. Includes email invitations and a profile page with email frequency and account deletion. Phone-style green page with numbered pool balls for each outcome.">
 <meta name="viewport" content="width=device-width, initial-scale=1">`);
 html = swap(html, '<base target="_top">\n', '');
 html = swap(html, '</style>', `:root[data-theme=light] { color-scheme: light; ${light} }

@@ -95,7 +95,7 @@ test('subgroup pools are invisible and untouchable outside the group, admin incl
 test('closing, limits and permissions', () => {
   const { f, t, id, must, no, pool, settle } = setup();
   const p = pool('dad', { maxStake: 5, closesAt: new Date(Date.now() + 60000).toISOString() });
-  no(t.ana, 'pick', { poolId: p, option: 0, stake: 6 }, /limit/);
+  no(t.ana, 'pick', { poolId: p, option: 0, stake: 6 }, /up to 5 points/);
   for (const stake of [-1, 1.5, 101, 'x', Infinity]) no(t.ana, 'pick', { poolId: p, option: 0, stake });
   for (const option of [2, -1, '0', 'length']) no(t.ana, 'pick', { poolId: p, option, stake: 1 });
   no(t.ana, 'closePool', { poolId: p }); no(t.ana, 'settlePool', { poolId: p, outcome: 0 });
@@ -107,7 +107,7 @@ test('closing, limits and permissions', () => {
   no(t.dad, 'settlePool', { poolId: p, outcome: 1 }, /admin/);
   settle(t.mom, { poolId: p, outcome: 1 });
   const v = pool('dad', { maxStake: 0 });
-  no(t.ana, 'pick', { poolId: v, option: 0, stake: 1 }, /votes only/);
+  no(t.ana, 'pick', { poolId: v, option: 0, stake: 1 }, /just votes/);
   no(t.dad, 'addMember', { name: 'x', email: 'x@y.com' }, /admin/);
   no(t.mom, 'addMember', { name: 'x', email: 'd.a.d@gmail.com' }, /already/);
   no(t.mom, 'updateMember', { id: id.mom, active: false });
