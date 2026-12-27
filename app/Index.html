@@ -29,6 +29,9 @@ h1 { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
 nav { display: flex; gap: 4px; }
 nav button { flex: 1; border: 0; background: none; color: inherit; padding: 11px 4px; font-weight: 650; border-bottom: 4px solid transparent; }
 nav button[aria-current=page] { border-color: var(--cue); }
+nav .count { margin-left: 5px; }
+@media (max-width: 400px) { nav { gap: 0; } nav button { flex: 1 1 auto; font-size: 15px; padding: 11px 2px; } }
+@media (max-width: 340px) { nav button { font-size: 14px; } nav .count { margin-left: 3px; min-width: 18px; padding: 0 4px; } }
 
 main.wrap { padding-top: 18px; padding-bottom: 64px; display: grid; gap: 14px; }
 .card { background: var(--card); border-radius: 16px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
@@ -94,6 +97,17 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width:
 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
 .stats .num { font-size: 19px; }
 .often { flex: 0 0 142px; }
+.sheet { display: grid; gap: 14px; min-width: 0; }
+.savebar { position: sticky; bottom: 12px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; background: var(--ink); color: var(--card); border-radius: 16px; padding: 10px 10px 10px 16px; }
+.savebar .btn:not(.go) { background: none; color: inherit; }
+.savebar[hidden] { display: none; }
+body:has(.savebar:not([hidden])) #toast { bottom: 92px; }
+.how[open] { display: grid; gap: 15px; }
+.try { display: grid; gap: 11px; white-space: normal; font-size: 16px; }
+.try .stats { grid-template-columns: 1fr 1fr; padding: 12px; }
+.try .check { background: var(--card); }
+input[type=range]:not([type=checkbox]) { flex: 1; min-height: 44px; padding: 0; border: 0; background: none; accent-color: var(--felt); }
+
 dialog ul { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
 .outcome { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
 .err { color: var(--down); font-weight: 650; }
@@ -124,7 +138,7 @@ var BOOT = <?!= boot ?>;
   'use strict';
   var BALLS = ['#f2b705', '#2467c9', '#d43a2f', '#7a4bb3', '#ee7b22', '#1d8a52', '#9b2c3e', '#4a5552'];
   var KEY = 'family-pool-session';
-  var S = null, token = '', tab = 'pools', stage = 'open', jumpTo = '', drafts = {}, busy = false, showAll = false, lastDrawn = '';
+  var S = null, token = '', tab = 'pools', stage = 'open', jumpTo = '', drafts = {}, busy = false, showAll = false, lastDrawn = '', edits = null;
   var $ = function (id) { return document.getElementById(id); };
 
   /* Builds DOM with textContent only, so family text can never become markup. */
@@ -218,7 +232,7 @@ var BOOT = <?!= boot ?>;
     who: ['who can see it', 'Only the people you choose can see the bet or vote. Bets open to everyone also count toward the monthly season.'],
     show: ['showing picks', 'Off: a secret ballot, hidden even from you until voting closes. On: everyone sees picks as they come in.'],
     closes: ['closing time', 'Voting stops and picks are revealed at this time. Leave it empty to close voting yourself.'],
-    due: ['result deadline', 'When you promise to have the result. If you miss it, the bet is marked overdue and you get one email reminder. Nothing is cancelled and nobody loses points for it.'],
+    due: ['result deadline', 'When you promise to have the result. If you miss it, the bet is marked overdue for everyone to see. Nothing is cancelled and nobody loses points for it.'],
     limit: ['the points limit', 'The most any one person can wager here. A Double Down can go past it. Enter 0 for a bet that is only votes.']
   };
   var tip = null;
@@ -291,6 +305,9 @@ var BOOT = <?!= boot ?>;
     var out = [h('div', { class: 'row' },
       h('span', { class: 'line soft' }, S.me.doubleReady ? 'Your Double Down is ready' : 'Double Down used until Monday', info('double')),
       others().length > 0 && h('button', { class: 'btn', onclick: challengeDialog }, 'Challenge someone'))];
+    if (!S.pools.some(myPick)) {
+      out.push(h('section', { class: 'card' }, h('div', { class: 'row' }, h('div', {}, h('b', {}, 'New here?'), h('div', { class: 'soft' }, 'Learn the game in 30 seconds.')), pointsButton())));
+    }
     if (!S.pools.length) {
       return out.concat(h('section', { class: 'card' }, h('h3', {}, 'No bets yet'),
         h('p', {}, 'Will it snow by Friday? Who falls asleep first during the movie? Post it and see who calls it.'),
@@ -566,9 +583,49 @@ var BOOT = <?!= boot ?>;
         }))
       : h('section', { class: 'card' }, h('p', {}, empty));
   }
+  /* ---------- how points work ---------- */
+  function pointsDialog() {
+    var mine = h('input', { id: 'tryit', type: 'range', min: 1, max: 20, value: 5, oninput: show }), dbl = h('input', { type: 'checkbox', onchange: show });
+    var bet = h('b', { class: 'num' }), win = h('div', { class: 'num up' }), lose = h('div', { class: 'num down' }), why = h('p', { class: 'soft', 'aria-live': 'polite' });
+    function show() {
+      /* The same split the app uses: Ana backs snow with 5, Dad backs no snow with 12. */
+      var risk = mine.value * (dbl.checked ? 2 : 1), share = Math.round(12 * risk / (risk + 5));
+      bet.textContent = amount(+mine.value); win.textContent = signed(share); lose.textContent = signed(-risk);
+      why.textContent = 'If it snows, you and Ana split Dad’s 12 points. You put in ' + risk + ' and Ana put in 5, so you get ' + share + ' and Ana gets ' + (12 - share) + '. If it stays dry, your ' + risk + ' go to Dad.';
+    }
+    show();
+    var d = h('dialog', { class: 'how', 'aria-label': 'How points work', onclose: function () { d.remove(); } },
+      h('h3', {}, 'How points work'),
+      h('div', { class: 'opts' }, [
+        ['Make your call', 'Pick a side and put some points on it. Not feeling brave? Vote with zero.'],
+        ['Got it right?', 'You keep your points and split what the losers put in. The more you risked, the bigger your slice.'],
+        ['Got it wrong?', 'Your points go to the people who called it. Dinner may be awkward.']
+      ].map(function (r, i) { return h('div', { class: 'outcome' }, ball(i), h('div', {}, h('b', {}, r[0]), h('div', { class: 'soft' }, r[1]))); })),
+      h('section', { class: 'letter try' },
+        h('b', {}, 'Try it: will it snow by Friday?'),
+        h('div', { class: 'soft' }, 'Ana says yes with 5 points. Dad says no with 12. You say yes with:'),
+        h('div', { class: 'row' }, h('label', { class: 'hide', for: 'tryit' }, 'Your points'), mine, bet),
+        h('label', { class: 'check' }, dbl, 'Double Down'),
+        h('div', { class: 'stats card' }, h('div', {}, win, h('div', { class: 'soft' }, 'if it snows')), h('div', {}, lose, h('div', { class: 'soft' }, 'if it stays dry'))), why),
+      h('b', {}, 'Good to know'),
+      h('ul', {}, [
+        ['Everyone starts at zero.', 'You can go below it. It is only bragging rights, never money.'],
+        ['Nobody bet against you?', 'You get your points back. Same if nobody who put points in was right.'],
+        ['Double Down', 'counts your points twice, win or lose. You get one a week.'],
+        ['Challenge', 'someone one on one: same points each, winner takes them.'],
+        ['A new season', 'starts every month at zero. Most points at the end is champion. Your all-time score keeps going.'],
+        ['Calls right', 'counts every correct pick, even with zero points on it.']
+      ].map(function (r) { return h('li', {}, h('b', {}, r[0]), ' ' + r[1]); })),
+      h('div', { class: 'actions' }, h('button', { class: 'btn go', onclick: function () { d.close(); } }, 'Got it')));
+    document.body.append(d);
+    d.showModal();
+    d.scrollTop = 0;
+  }
+  function pointsButton() { return h('button', { class: 'btn small', onclick: pointsDialog }, 'How points work'); }
+
   function standingsView() {
     var past = S.season.champions;
-    return [h('h2', {}, monthName(S.season.month) + ' season'),
+    return [h('div', { class: 'row' }, h('h2', {}, monthName(S.season.month) + ' season'), pointsButton()),
       table(S.season.standings, 'The season starts with this month’s first result.'),
       h('p', { class: 'soft' }, 'Everyone starts at zero each month. Counts challenges and bets open to the whole family.'),
       past.length > 0 && [h('h2', {}, 'Past champions'), h('section', { class: 'card rows' }, past.map(function (c) {
@@ -656,7 +713,7 @@ var BOOT = <?!= boot ?>;
   var OFTEN = [['now', 'Right away'], ['day', 'Once a day'], ['week', 'Once a week'], ['off', 'Never']];
 
   function profileView() {
-    var n = h('input', { id: 'pn', maxlength: 30, required: true, value: S.me.name });
+    var n = h('input', { id: 'pn', maxlength: 30, required: true, value: (edits || S.me).name, oninput: function () { edit().name = n.value; saveBar(); } });
     function score(rows) { return (rows.find(function (s) { return s.id === S.me.id; }) || { net: 0, right: 0, calls: 0 }); }
     var season = score(S.season.standings), all = score(S.standings);
     return [
@@ -664,30 +721,35 @@ var BOOT = <?!= boot ?>;
       h('section', { class: 'card stats' }, [
         [signed(season.net), 'This season', tone(season.net)], [signed(all.net), 'All time', tone(all.net)], [all.right + ' of ' + all.calls, 'Calls right', 'num']
       ].map(function (s) { return h('div', {}, h('div', { class: s[2] }, s[0]), h('div', { class: 'soft' }, s[1])); })),
-      h('h2', {}, 'Your details'),
-      h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); tap('saveProfile', { name: n.value }, 'Name saved'); } },
-        field('pn', 'Name', n), h('p', { class: 'soft' }, 'You sign in as ' + S.me.email + '. Your points belong to that address.'),
-        h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save name'))),
-      h('h2', {}, 'Emails'),
-      h('section', { class: 'card rows' }, TOPICS.map(function (t) {
-        var pick = h('select', { id: 'mail-' + t[0], onchange: function () {
-          var mail = {}; mail[t[0]] = pick.value;
-          tap('saveProfile', { mail: mail }, 'Email choice saved');
-        } }, OFTEN.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
-        pick.value = S.me.mail[t[0]];
-        return h('div', { class: 'row' }, h('div', {}, h('label', { for: 'mail-' + t[0] }, t[1]), h('div', { class: 'soft' }, t[2])), h('div', { class: 'often' }, pick));
-      })),
-      h('div', { class: 'row' }, h('p', { class: 'soft' }, 'You start with very few emails; turn them up or down here. Daily ones come around 9 in the morning, weekly ones on Monday, and only when there is something new.'),
-        h('button', { class: 'btn small', onclick: function () { tap('saveProfile', { mail: { mine: 'off', fresh: 'off', results: 'off' } }, 'All emails are off'); } }, 'Turn all off')),
+      h('form', { id: 'profile', class: 'sheet', onsubmit: function (e) { e.preventDefault(); saveProfile(); } },
+        h('h2', {}, 'Your details'),
+        h('section', { class: 'card' }, field('pn', 'Name', n), h('p', { class: 'soft' }, 'You sign in as ' + S.me.email + '. Your points belong to that address.')),
+        h('h2', {}, 'Emails'),
+        h('section', { class: 'card rows' }, TOPICS.map(function (t) {
+          var pick = h('select', { id: 'mail-' + t[0], onchange: function () { edit().mail[t[0]] = pick.value; saveBar(); } },
+            OFTEN.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+          pick.value = (edits || S.me).mail[t[0]];
+          return h('div', { class: 'row' }, h('div', {}, h('label', { for: 'mail-' + t[0] }, t[1]), h('div', { class: 'soft' }, t[2])), h('div', { class: 'often' }, pick));
+        })),
+        h('p', { class: 'soft' }, 'We never email you unless you ask for it here. Daily emails come around 9 in the morning, weekly ones on Monday, and only when there is something new.')),
       h('h2', {}, 'Invite'),
       h('section', { class: 'card' }, h('p', {}, S.me.admin ? 'Add someone and they get an email with the link and how to join.' : 'Know someone who should be in on this? Suggest them and an admin will approve.'),
         h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { inviteDialog(); } }, S.me.admin ? 'Add someone' : 'Suggest someone'))),
       h('h2', {}, 'Your account'),
       h('section', { class: 'card' }, h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: function () { signedOut('You are signed out.'); } }, 'Sign out'),
-        h('button', { class: 'btn down', onclick: leaveDialog }, 'Delete my profile')))
+        h('button', { class: 'btn down', onclick: leaveDialog }, 'Delete my profile'))),
+      h('div', { class: 'savebar', id: 'savebar', hidden: !dirty() }, h('b', {}, 'Not saved'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { edits = null; draw(); } }, 'Undo'),
+          h('button', { class: 'btn go', form: 'profile' }, 'Save changes')))
     ];
   }
+
+  /* Profile changes wait in edits until Save, even if you visit another tab in between. */
+  function edit() { return edits = edits || { name: S.me.name, mail: Object.assign({}, S.me.mail) }; }
+  function dirty() { return !!edits && (edits.name !== S.me.name || TOPICS.some(function (t) { return edits.mail[t[0]] !== S.me.mail[t[0]]; })); }
+  function saveBar() { $('savebar').hidden = !dirty(); }
+  function saveProfile() { if (dirty()) tap('saveProfile', edits, 'Saved', function () { edits = null; }); }
 
   function leaveDialog() {
     var c = h('input', { id: 'lc', required: true, autocomplete: 'off', placeholder: 'delete' });
@@ -746,8 +808,12 @@ var BOOT = <?!= boot ?>;
     hideTip();
     lastDrawn = JSON.stringify(S);
     $('new').hidden = $('nav').hidden = false;
+    var waiting = S.me.admin ? S.members.filter(function (m) { return m.pending; }).length : 0;
     $('nav').replaceChildren.apply($('nav'), Object.keys(TABS).map(function (k) {
-      return h('button', { 'aria-current': k === tab ? 'page' : null, onclick: function () { tab = k; draw(); scrollTo(0, 0); } }, TABS[k][0]);
+      return h('button', { 'aria-current': k === tab ? 'page' : null, onclick: function () {
+        if (tab === 'profile' && k !== tab && dirty()) toast('Your profile changes are not saved yet');
+        tab = k; draw(); scrollTo(0, 0);
+      } }, TABS[k][0], waiting > 0 && k === 'people' && h('span', { class: 'count mine' }, waiting, h('span', { class: 'hide' }, ' to approve')));
     }));
     main.replaceChildren.apply(main, TABS[tab][1]().flat(3).filter(Boolean));
     if (jumpTo && $(jumpTo)) $(jumpTo).scrollIntoView({ block: 'center' });
@@ -755,7 +821,7 @@ var BOOT = <?!= boot ?>;
   }
 
   function signedOut(message) {
-    S = null; token = ''; drafts = {};
+    S = null; token = ''; drafts = {}; edits = null;
     try { localStorage.removeItem(KEY); } catch (e) { /* storage blocked */ }
     $('new').hidden = $('nav').hidden = true;
     $('main').replaceChildren(h('section', { class: 'gate' },
@@ -772,7 +838,7 @@ var BOOT = <?!= boot ?>;
   }
 
   function start() {
-    stage = 'open';
+    stage = 'open'; edits = null;
     $('main').replaceChildren(h('p', { class: 'gate' }, 'Loading bets…'));
     var ready = !BOOT.ticket ? resume() : server('signIn', { ticket: BOOT.ticket }).then(function (r) {
       token = r.token; S = r.state;
@@ -789,10 +855,10 @@ var BOOT = <?!= boot ?>;
 
   /* Pick up other people's votes, but never while someone is mid-entry. */
   function refresh() {
-    if (!S || busy || document.hidden || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
+    if (!S || busy || dirty() || document.hidden || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
     var asked = token, before = S;
     server('state').then(function (s) {
-      if (token !== asked || S !== before || busy || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
+      if (token !== asked || S !== before || busy || dirty() || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
       S = s;
       if (JSON.stringify(s) !== lastDrawn) draw();
     }, function (e) { if (e.signedOut && token === asked) signedOut(e.message); });

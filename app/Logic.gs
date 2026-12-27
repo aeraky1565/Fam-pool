@@ -74,8 +74,8 @@ var INVITE_TEXT = 'Hi {name},\n\n{from} invited you to Family Pool, where we bet
 
 function fill_(text, values) { return text.replace(/\{(\w+)\}/g, function (_, k) { return values[k]; }); }
 
-/** Email topics and how often each is sent: now, day, week or off. Starts light; people turn it up under Profile. */
-var MAIL_DEFAULTS = { mine: 'day', fresh: 'week', results: 'week' };
+/** Email topics and how often each is sent: now, day, week or off. All start off; people turn them on under Profile. */
+var MAIL_DEFAULTS = { mine: 'off', fresh: 'off', results: 'off' };
 var MAIL_COLUMNS = { mine: 'mailMine', fresh: 'mailFresh', results: 'mailResults' };
 
 function mailOf_(member) {

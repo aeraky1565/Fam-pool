@@ -389,24 +389,26 @@ test('upgrade: rows saved by the live version still load, and emails-off is resp
   sheet.rows.forEach((r, i) => { r.length = 6; if (i === 2) r[5] = 'true'; });
   const s = must(t.dad, 'state');
   assert.deepEqual(s.me.mail, { mine: 'off', fresh: 'off', results: 'off' });
-  assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'day', fresh: 'week', results: 'week' });
+  assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'off', fresh: 'off', results: 'off' });
   assert.equal(must(t.mom, 'state').members.some(m => m.invitedAt || m.pending || m.left), false);
   f.ctx.setup(); assert.equal(sheet.rows[0].length, 15);
   must(t.mom, 'updateMember', { id: id.ana, admin: true }); must(t.ana, 'updateMember', { id: id.ben, name: 'Benny' });
   no(t.mom, 'updateMember', { id: id.mom, admin: false });
 });
 
-test('emails start light: nothing at once, each waiting item once, Monday summary', () => {
+test('emails start at never; once turned on, each waiting item comes once, with a Monday summary', () => {
   const { f, t, id, must, pool } = setup();
   must(t.mom, 'addMember', { name: 'Sue', email: 'sue@gmail.com', invite: false });
   const sue = f.signIn('sue@gmail.com').data, tk = sue.token;
-  assert.deepEqual(sue.state.me.mail, { mine: 'day', fresh: 'week', results: 'week' });
+  assert.deepEqual(sue.state.me.mail, { mine: 'off', fresh: 'off', results: 'off' });
   f.mail.length = 0;
   const c = must(t.ben, 'challenge', { opponentId: sue.state.me.id, title: 'Duel', stake: 1 }).pools[0].id;
   pool('mom', { title: 'Snow?' });
   assert.equal(f.mail.some(m => m.to === 'sue@gmail.com'), false);
   f.books.b.getSheetByName('Pools').rows[2][7] = '2026-12-31T12:00:00.000Z';
   const run = day => { f.props.LAST_DIGEST = ''; f.mail.length = 0; f.ctx.outbox.length = 0; f.ctx.sendDigests_(Date.parse(day + 'T14:00:00Z')); f.ctx.sendOutbox_(); return (f.mail.find(m => m.to === 'sue@gmail.com') || { body: '' }).body.split('\n\nOpen')[0]; };
+  assert.equal(run('2027-01-01'), ''); assert.equal(run('2027-01-04'), ''); // never means never
+  must(tk, 'saveProfile', { mail: { mine: 'day', fresh: 'week', results: 'week' } });
   assert.equal(run('2027-01-01'), 'Waiting on you\n- mo.m'.replace('mo.m', 'Ben challenged you: Duel'));
   assert.equal(run('2027-01-02'), ''); // still unanswered, but not repeated
   assert.equal(run('2027-01-04'), 'New bets to vote on\n- Snow? (from mo.m)'); // Monday
@@ -415,4 +417,15 @@ test('emails start light: nothing at once, each waiting item once, Monday summar
   // Suggestions reach admins on a daily setting too.
   must(t.mom, 'saveProfile', { mail: { mine: 'day' } }); must(t.dad, 'suggestMember', { name: 'Max', email: 'max@gmail.com' });
   run('2027-01-07'); assert.match(f.mail.find(m => m.to === 'mo.m@gmail.com').body, /Approve or decline Max, suggested by Dad/);
+});
+
+test('nobody can make themselves an admin', () => {
+  const { t, id, must, no } = setup();
+  const sneaky = { id: id.ben, name: 'Ben', email: 'ben@gmail.com', admin: true, mail: { admin: 'now' }, member: { admin: true } };
+  must(t.ben, 'saveProfile', sneaky);
+  no(t.ben, 'updateMember', sneaky, /admin/); no(t.ben, 'addMember', { name: 'Alt', email: 'alt@gmail.com', admin: true }, /admin/);
+  const s = must(t.ben, 'suggestMember', { name: 'Alt', email: 'alt@gmail.com', admin: true });
+  must(t.mom, 'answerSuggestion', { id: s.members.find(m => m.name === 'Alt').id, accept: true, admin: true });
+  assert.deepEqual(must(t.mom, 'state').members.filter(m => m.admin).map(m => m.id), [id.mom]);
+  assert.equal(must(t.ben, 'state').me.admin, false);
 });
