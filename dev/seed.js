@@ -5,10 +5,12 @@ module.exports = function seed(call, signIn, poolRows) {
   go(t.mom, 'updateMember', { id: id.mom, name: 'Mom' });
   for (const n of ['Dad', 'Ana', 'Ben', 'Grandpa']) {
     const k = n.toLowerCase();
-    go(t.mom, 'addMember', { name: n, email: k + '@example.com' });
+    go(t.mom, 'addMember', { name: n, email: k + '@example.com', invite: false });
     t[k] = signIn(k + '@example.com').data.token;
     id[k] = go(t[k], 'state').me.id;
   }
+  go(t.mom, 'addMember', { name: 'Aunt Sue', email: 'sue@example.com' });
+  go(t.ben, 'suggestMember', { name: 'Cousin Max', email: 'max@example.com' });
   // picks: { who: [option, points, doubled] }
   const bet = (who, pool, picks, outcome) => {
     const poolId = go(t[who], 'createPool', pool).pools[0].id;

@@ -35,7 +35,7 @@ function blank_() {
 
 function summaryRows_(members, pools, picks) {
   var names = {}, rows = [];
-  members.forEach(function (m) { names[m.id] = m.name + (m.active ? '' : ' (removed)'); });
+  members.forEach(function (m) { names[m.id] = m.name + (m.active || m.left || m.pending ? '' : ' (removed)'); });
   function name(id) { return names[id] || 'Unknown'; }
   function add(cells, bold) { rows.push({ cells: cells, bold: !!bold }); }
 

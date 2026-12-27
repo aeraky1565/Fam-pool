@@ -55,6 +55,7 @@ h3 { font-size: 20px; line-height: 1.25; font-weight: 750; letter-spacing: -.01e
 
 .btn { border: 0; border-radius: 11px; min-height: 44px; padding: 9px 16px; font-weight: 700; background: var(--fill); text-decoration: none; display: inline-grid; place-items: center; }
 .btn.go { background: var(--cue); color: var(--on-cue); }
+.row > .btn { flex: none; white-space: nowrap; }
 .btn.small { min-height: 38px; padding: 6px 12px; font-size: 14px; }
 
 .opts { display: grid; gap: 8px; }
@@ -87,6 +88,12 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width:
 .checks { display: flex; flex-wrap: wrap; gap: 8px; }
 .check { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 11px; padding: 9px 13px; min-height: 44px; font-size: 16px; }
 .check input { width: 18px; height: 18px; accent-color: var(--felt); margin: 0; }
+.letter { background: var(--fill); border-radius: 11px; padding: 12px 14px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.small { font-size: 14px; }
+.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
+.stats .num { font-size: 19px; }
+.often { flex: 0 0 142px; }
+dialog ul { margin: 0; padding-left: 20px; display: grid; gap: 7px; }
 .outcome { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
 .err { color: var(--down); font-weight: 650; }
 
@@ -586,17 +593,114 @@ var BOOT = <?!= boot ?>;
         : h('section', { class: 'card' }, h('p', {}, 'Make a group to post bets only some of the family can see, like the cousins or the parents.')),
       rest.length > 0 && [h('h2', {}, 'Other groups'), groupList(rest),
         h('p', { class: 'soft' }, 'You can manage these because you are an admin. You only see a group’s bets if you are in it.')],
-      h('div', { class: 'row' }, h('h2', {}, 'Family'), S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(); } }, 'Add someone')),
-      h('section', { class: 'card rows' }, S.members.filter(function (m) { return m.active || S.me.admin; }).map(function (m) {
+      S.members.some(function (m) { return m.pending; }) && [h('h2', {}, S.me.admin ? 'Waiting for your approval' : 'Your suggestions'),
+        h('section', { class: 'card rows' }, S.members.filter(function (m) { return m.pending; }).map(function (m) {
+          return h('div', { class: 'row' },
+            h('div', {}, h('b', {}, m.name), h('div', { class: 'soft' }, m.email + (S.me.admin ? ' · suggested by ' + byline(m.invitedBy) : ' · waiting for an admin'))),
+            S.me.admin && h('button', { class: 'btn go small', onclick: function () { inviteDialog(m); } }, 'Review'));
+        }))],
+      h('div', { class: 'row' }, h('h2', {}, 'Family'), h('button', { class: 'btn small', onclick: function () { inviteDialog(); } }, S.me.admin ? 'Add someone' : 'Suggest someone')),
+      h('section', { class: 'card rows' }, S.members.filter(function (m) { return !m.pending && !m.left && (m.active || S.me.admin); }).map(function (m) {
         return h('div', { class: 'row' },
-          h('div', {}, h('b', {}, m.name), m.id === S.me.id && ' (you)', !m.active && ' (removed)', m.email && h('div', { class: 'soft' }, m.email)),
-          S.me.admin && h('button', { class: 'btn small', onclick: function () { memberDialog(m); } }, 'Edit'));
-      })),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.me.alerts, onchange: function (e) {
-        tap('setAlerts', { on: e.target.checked }, e.target.checked ? 'Emails are on' : 'Emails are off');
-      } }), 'Email me about my challenges and overdue results'),
-      h('button', { class: 'btn', onclick: function () { signedOut('You are signed out.'); } }, 'Sign out')
+          h('div', {}, h('b', {}, m.name), m.id === S.me.id && ' (you)', m.admin && ' · admin', !m.active && ' (removed)',
+            m.email && h('div', { class: 'soft' }, m.email),
+            m.active && m.invitedAt && h('div', { class: 'soft' }, 'Invited ' + when(m.invitedAt) + ', not joined yet')),
+          S.me.admin && h('div', { class: 'actions' },
+            m.active && m.invitedAt && h('button', { class: 'btn small', onclick: function () { tap('resendInvite', { id: m.id }, 'Invitation sent again to ' + m.name); } }, 'Resend'),
+            h('button', { class: 'btn small', onclick: function () { memberDialog(m); } }, 'Edit')));
+      }))
     ];
+  }
+
+  /* Admins add people directly, or review a suggestion (m). Everyone else can only suggest. */
+  function inviteDialog(m) {
+    var admin = S.me.admin;
+    var n = h('input', { id: 'mn', maxlength: 30, required: true, value: m ? m.name : '', disabled: !!m, oninput: show });
+    var e = h('input', { id: 'me', type: 'email', maxlength: 120, required: true, value: m ? m.email : '', disabled: !!m, placeholder: 'name@gmail.com', oninput: show });
+    var note = h('textarea', { id: 'mm', maxlength: 300, rows: 2, placeholder: 'Come bet on Grandpa’s naps!', oninput: show });
+    var send = h('input', { type: 'checkbox', checked: true, onchange: show }), no = h('input', { type: 'checkbox', onchange: show });
+    var text = h('div', { class: 'letter', id: 'letter' });
+    var mail = h('div', { class: 'field' }, h('b', { class: 'small' }, 'The email they will get'), text);
+    var noteField = field('mm', 'Add a personal note (optional)', note);
+    function show() {
+      mail.hidden = noteField.hidden = !admin || !send.checked || no.checked;
+      if (!admin) return;
+      var v = { name: n.value.trim() || '[name]', from: S.me.name, email: e.value.trim() || '[their email]', link: S.invite.link, note: note.value.trim() ? note.value.trim() + '\n\n' : '' };
+      text.textContent = S.invite.text.replace(/\{(\w+)\}/g, function (_, k) { return v[k]; });
+    }
+    show();
+    dialog(m ? byline(m.invitedBy) + ' suggested ' + m.name : admin ? 'Add someone' : 'Suggest someone', m ? 'Save' : admin ? 'Add' : 'Send to an admin', [
+      field('mn', 'Name', n), field('me', 'Their Google email', e),
+      admin && !m && h('label', { class: 'check' }, send, 'Email them an invitation'),
+      m && h('label', { class: 'check' }, no, 'Decline, and send them nothing'),
+      noteField, mail,
+      !admin && h('p', { class: 'soft' }, 'An admin has to approve. After that, they get an email with the link and how to join.')
+    ], function () {
+      if (m) return act('answerSuggestion', { id: m.id, accept: !no.checked, note: note.value }, no.checked ? 'Suggestion declined' : m.name + ' is invited');
+      if (!admin) return act('suggestMember', { name: n.value, email: e.value }, 'Sent to an admin');
+      return act('addMember', { name: n.value, email: e.value, invite: send.checked, note: note.value }, send.checked ? n.value + ' is invited' : n.value + ' can sign in now');
+    });
+  }
+
+  /* ---------- profile ---------- */
+  var TOPICS = [
+    ['mine', 'Things waiting on me', 'Challenges, and results I need to enter'],
+    ['fresh', 'New bets', 'Bets I can vote on'],
+    ['results', 'Results', 'How my picks turned out']
+  ];
+  var OFTEN = [['now', 'Right away'], ['day', 'Once a day'], ['week', 'Once a week'], ['off', 'Never']];
+
+  function profileView() {
+    var n = h('input', { id: 'pn', maxlength: 30, required: true, value: S.me.name });
+    function score(rows) { return (rows.find(function (s) { return s.id === S.me.id; }) || { net: 0, right: 0, calls: 0 }); }
+    var season = score(S.season.standings), all = score(S.standings);
+    return [
+      h('h2', {}, 'Your record'),
+      h('section', { class: 'card stats' }, [
+        [signed(season.net), 'This season', tone(season.net)], [signed(all.net), 'All time', tone(all.net)], [all.right + ' of ' + all.calls, 'Calls right', 'num']
+      ].map(function (s) { return h('div', {}, h('div', { class: s[2] }, s[0]), h('div', { class: 'soft' }, s[1])); })),
+      h('h2', {}, 'Your details'),
+      h('form', { class: 'card', onsubmit: function (e) { e.preventDefault(); tap('saveProfile', { name: n.value }, 'Name saved'); } },
+        field('pn', 'Name', n), h('p', { class: 'soft' }, 'You sign in as ' + S.me.email + '. Your points belong to that address.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save name'))),
+      h('h2', {}, 'Emails'),
+      h('section', { class: 'card rows' }, TOPICS.map(function (t) {
+        var pick = h('select', { id: 'mail-' + t[0], onchange: function () {
+          var mail = {}; mail[t[0]] = pick.value;
+          tap('saveProfile', { mail: mail }, 'Email choice saved');
+        } }, OFTEN.map(function (o) { return h('option', { value: o[0] }, o[1]); }));
+        pick.value = S.me.mail[t[0]];
+        return h('div', { class: 'row' }, h('div', {}, h('label', { for: 'mail-' + t[0] }, t[1]), h('div', { class: 'soft' }, t[2])), h('div', { class: 'often' }, pick));
+      })),
+      h('div', { class: 'row' }, h('p', { class: 'soft' }, 'Daily emails come around 9 in the morning, weekly ones on Monday. If there is nothing new, nothing is sent.'),
+        h('button', { class: 'btn small', onclick: function () { tap('saveProfile', { mail: { mine: 'off', fresh: 'off', results: 'off' } }, 'All emails are off'); } }, 'Turn all off')),
+      h('h2', {}, 'Invite'),
+      h('section', { class: 'card' }, h('p', {}, S.me.admin ? 'Add someone and they get an email with the link and how to join.' : 'Know someone who should be in on this? Suggest them and an admin will approve.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: function () { inviteDialog(); } }, S.me.admin ? 'Add someone' : 'Suggest someone'))),
+      h('h2', {}, 'Your account'),
+      h('section', { class: 'card' }, h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: function () { signedOut('You are signed out.'); } }, 'Sign out'),
+        h('button', { class: 'btn down', onclick: leaveDialog }, 'Delete my profile')))
+    ];
+  }
+
+  function leaveDialog() {
+    var c = h('input', { id: 'lc', required: true, autocomplete: 'off', placeholder: 'delete' });
+    dialog('Delete your profile?', 'Delete my profile', [
+      h('ul', {}, ['Your name and email are removed, and you can no longer sign in.',
+        'Your votes on open bets and your unfinished challenges are cancelled.',
+        'Bets you posted that are still going are handed to someone else in them.',
+        'Finished bets stay, under “Former member”, so nobody else’s points change.'].map(function (t) { return h('li', {}, t); })),
+      h('p', {}, 'This cannot be undone. An admin could invite you again, but you would start from zero.'),
+      field('lc', 'Type delete to confirm', c)
+    ], function () {
+      setBusy(true);
+      return server('leave', { confirm: c.value }).finally(function () { setBusy(false); }).then(function () {
+        document.querySelectorAll('dialog').forEach(function (d) { d.close(); });
+        signedOut('Your profile is deleted. Thanks for playing.');
+        return false;
+      });
+    });
   }
 
   function groupDialog(g) {
@@ -616,21 +720,20 @@ var BOOT = <?!= boot ?>;
   }
 
   function memberDialog(m) {
-    var n = h('input', { id: 'mn', maxlength: 30, required: true, value: m ? m.name : '' });
-    var e = h('input', { id: 'me', type: 'email', maxlength: 120, required: true, placeholder: 'name@gmail.com' });
-    var on = h('input', { type: 'checkbox', checked: m ? m.active : true });
-    dialog(m ? 'Edit ' + m.name : 'Add someone', m ? 'Save' : 'Add', [
+    var self = m.id === S.me.id;
+    var n = h('input', { id: 'mn', maxlength: 30, required: true, value: m.name });
+    var on = h('input', { type: 'checkbox', checked: m.active }), boss = h('input', { type: 'checkbox', checked: m.admin });
+    dialog('Edit ' + m.name, 'Save', [
       field('mn', 'Name', n),
-      !m && field('me', 'Their Google email', e),
-      m && m.id !== S.me.id && h('label', { class: 'check' }, on, 'Can sign in and bet')
+      !self && h('label', { class: 'check' }, on, 'Can sign in and bet'),
+      !self && h('label', { class: 'check' }, boss, 'Admin: can add people and correct results')
     ], function () {
-      return m ? act('updateMember', { id: m.id, name: n.value, active: m.id === S.me.id ? undefined : on.checked }, 'Saved')
-        : act('addMember', { name: n.value, email: e.value }, n.value + ' can sign in now');
+      return act('updateMember', self ? { id: m.id, name: n.value } : { id: m.id, name: n.value, active: on.checked, admin: boss.checked }, 'Saved');
     });
   }
 
   /* ---------- shell ---------- */
-  var TABS = { pools: ['Bets', poolsView], standings: ['Standings', standingsView], people: ['People', peopleView] };
+  var TABS = { pools: ['Bets', poolsView], standings: ['Standings', standingsView], people: ['People', peopleView], profile: ['Profile', profileView] };
 
   function draw() {
     var main = $('main');
@@ -681,10 +784,10 @@ var BOOT = <?!= boot ?>;
 
   /* Pick up other people's votes, but never while someone is mid-entry. */
   function refresh() {
-    if (!S || busy || document.hidden || Object.keys(drafts).length || document.querySelector('dialog')) return;
+    if (!S || busy || document.hidden || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
     var asked = token, before = S;
     server('state').then(function (s) {
-      if (token !== asked || S !== before || busy || Object.keys(drafts).length || document.querySelector('dialog')) return;
+      if (token !== asked || S !== before || busy || Object.keys(drafts).length || document.querySelector('dialog[open]')) return;
       S = s;
       if (JSON.stringify(s) !== lastDrawn) draw();
     }, function (e) { if (e.signedOut && token === asked) signedOut(e.message); });

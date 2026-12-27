@@ -6,14 +6,15 @@
  * anything without the underscore is a public endpoint.
  */
 var TABLES = {
-  Members: ['id', 'name', 'email', 'admin', 'active', 'noEmail'],
+  Members: ['id', 'name', 'email', 'admin', 'active', 'noEmail', 'invitedBy', 'invitedAt', 'joinedAt', 'pending', 'left',
+    'mailMine', 'mailFresh', 'mailResults'],
   Groups: ['id', 'name', 'creatorId', 'members'],
   Pools: ['id', 'title', 'details', 'options', 'audience', 'audienceName', 'creatorId', 'createdAt',
     'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt', 'showPicks', 'opponentId', 'claims', 'dueAt', 'remindedAt'],
   Picks: ['poolId', 'memberId', 'option', 'stake', 'at', 'doubledAt']
 };
 var NUMBERS = { option: 1, stake: 1, outcome: 1, maxStake: 1 };
-var BOOLEANS = { admin: 1, active: 1, showPicks: 1, noEmail: 1 };
+var BOOLEANS = { admin: 1, active: 1, showPicks: 1, noEmail: 1, pending: 1, left: 1 };
 var LISTS = { members: 1, options: 1, audience: 1, claims: 1 };
 var SESSION_DAYS = 30;
 var STAKE_LIMIT = 100; // most points on one bet, before a Double Down
@@ -31,8 +32,9 @@ function setup() {
     }
     var ss = book_();
     Object.keys(TABLES).forEach(function (name) {
-      if (ss.getSheetByName(name)) return;
-      var sheet = ss.insertSheet(name);
+      var sheet = ss.getSheetByName(name);
+      if (sheet) return sheet.getRange(1, 1, 1, TABLES[name].length).setValues([TABLES[name]]); // name any new columns
+      sheet = ss.insertSheet(name);
       sheet.appendRow(TABLES[name]);
       sheet.setFrozenRows(1);
     });
@@ -56,11 +58,56 @@ function sendReminders() {
       p.remindedAt = new Date(now).toISOString();
       update_('Pools', p);
       (p.opponentId ? [p.creatorId, p.opponentId] : [p.creatorId]).forEach(function (id) {
-        email_((members[id] || [])[0], 'Who won? A result is overdue', '"' + p.title + '"\n\nThe family is waiting for the result.');
+        email_((members[id] || [])[0], 'mine', 'Who won? A result is overdue', '"' + p.title + '"\n\nThe family is waiting for the result.');
       });
     });
+    sendDigests_(now);
   });
   sendOutbox_();
+}
+
+/** Daily emails, plus weekly ones on Mondays. At most once a day however often this runs. */
+function sendDigests_(now) {
+  var props = PropertiesService.getScriptProperties(), today = day_(new Date(now));
+  if (props.getProperty('LAST_DIGEST') === today) return;
+  props.setProperty('LAST_DIGEST', today);
+  var members = read_('Members'), pools = read_('Pools'), picks = read_('Picks');
+  members.filter(function (m) { return m.active; }).forEach(function (m) {
+    var body = digest_(m, { day: true, week: weekOf_(today) === today }, members, pools, picks, now);
+    if (body) outbox.push({ to: m.email, subject: 'Your Family Pool update', body: body });
+  });
+}
+
+/** One person's digest, or '' when there is nothing to say. due: which frequencies go out today. */
+function digest_(me, due, members, pools, picks, now) {
+  var mail = mailOf_(me), today = day_(new Date(now)), names = {}, byPool = groupBy_(picks, 'poolId'), out = [];
+  members.forEach(function (m) { names[m.id] = m.name; });
+  var seen = pools.filter(function (p) { return canSee_(p, me.id); });
+  function mine(p) { return (byPool[p.id] || []).filter(function (k) { return k.memberId === me.id; })[0]; }
+  function recent(iso, topic) {
+    var day = iso && day_(new Date(iso));
+    return day && day < today && day >= shiftDay_(today, mail[topic] === 'week' ? -7 : -1);
+  }
+  function section(topic, title, lines) {
+    if (due[mail[topic]] && lines.length) out.push(title + '\n' + lines.map(function (l) { return '- ' + l; }).join('\n'));
+  }
+  section('mine', 'Waiting on you', seen.map(function (p) {
+    var side = sideOf_(p, me.id), claims = p.claims || [];
+    if (p.status === 'offered' && side === 1) return names[p.creatorId] + ' challenged you: ' + p.title;
+    if (p.status === 'closed' && side !== -1 && claims.length && claims.indexOf(me.id) === -1) return names[claims[0]] + ' says they won: ' + p.title;
+    if (!p.opponentId && p.creatorId === me.id && (p.status === 'closed' || isOverdue_(p, now) || (p.status === 'open' && !isOpen_(p, now)))) return 'Enter the result: ' + p.title;
+    return '';
+  }).filter(Boolean));
+  section('fresh', 'New bets to vote on', seen.filter(function (p) {
+    return recent(p.createdAt, 'fresh') && isOpen_(p, now) && p.creatorId !== me.id && !mine(p);
+  }).map(function (p) { return p.title + ' (from ' + names[p.creatorId] + ')'; }));
+  section('results', 'Results', seen.filter(function (p) {
+    return p.status === 'settled' && recent(p.settledAt, 'results') && mine(p);
+  }).map(function (p) {
+    var net = netFor_(p, byPool[p.id])[me.id] || 0;
+    return p.title + ' ' + p.options[p.outcome] + '.' + (net ? ' You ' + (net > 0 ? 'won ' : 'lost ') + Math.abs(net) + '.' : '');
+  }));
+  return out.join('\n\n');
 }
 
 function doGet(e) {
@@ -85,7 +132,7 @@ function api(token, action, input) {
       var me = session_(token);
       ACTIONS[action](me, input);
       refreshSummary_();
-      return state_(me);
+      return me.left ? { left: true } : state_(me);
     });
     sendOutbox_();
     return { ok: true, data: data };
@@ -133,6 +180,10 @@ var ACTIONS = {
       createdAt: new Date().toISOString(), closesAt: closesAt,
       maxStake: input.maxStake === '' || input.maxStake == null ? '' : wholePoints_(input.maxStake),
       status: 'open', outcome: '', settledBy: '', settledAt: '', showPicks: input.showPicks === true, dueAt: dueAt
+    });
+    read_('Members').forEach(function (m) {
+      if (m.id === me.id || (audience !== '*' && audience.indexOf(m.id) === -1)) return;
+      email_(m, 'fresh', 'New bet: ' + text_(input.title, 140, ''), me.name + ' posted a bet. Cast your vote.');
     });
   },
 
@@ -196,7 +247,7 @@ var ACTIONS = {
       closesAt: '', maxStake: stake, status: 'offered', outcome: '', settledBy: '', settledAt: '',
       showPicks: true, opponentId: rival.id, claims: [], dueAt: dueAt
     });
-    email_(rival, me.name + ' challenged you', me.name + ' says: "' + title + '"\n\n' +
+    email_(rival, 'mine', me.name + ' challenged you', me.name + ' says: "' + title + '"\n\n' +
       'If you think not, accept the challenge. You each put ' + stake + (stake === 1 ? ' point' : ' points') + ' on it.');
   },
 
@@ -213,7 +264,7 @@ var ACTIONS = {
     } else {
       finish_(me, pool, 'void', '');
     }
-    email_(find_('Members', pool.creatorId), me.name + (input.accept === true ? ' accepted' : ' declined') + ' your challenge', '"' + pool.title + '"');
+    email_(find_('Members', pool.creatorId), 'mine', me.name + (input.accept === true ? ' accepted' : ' declined') + ' your challenge', '"' + pool.title + '"');
   },
 
   /** Losing settles a challenge at once. Winning needs the other side to agree, or an admin who is not in it. */
@@ -225,13 +276,8 @@ var ACTIONS = {
     if (claims.indexOf(me.id) !== -1) return;
     pool.claims = claims.concat(me.id);
     update_('Pools', pool);
-    email_(find_('Members', side ? pool.creatorId : pool.opponentId), me.name + ' says they won your challenge',
+    email_(find_('Members', side ? pool.creatorId : pool.opponentId), 'mine', me.name + ' says they won your challenge',
       '"' + pool.title + '"\n\nIf that is right, open Family Pool and tap "I lost".');
-  },
-
-  setAlerts: function (me, input) {
-    me.noEmail = input.on !== true;
-    update_('Members', me);
   },
 
   saveGroup: function (me, input) {
@@ -250,22 +296,116 @@ var ACTIONS = {
     table_('Groups').deleteRow(editableGroup_(me, input.id)._row);
   },
 
+  /** Everyone manages their own name and emails. */
+  saveProfile: function (me, input) {
+    if (input.name !== undefined) me.name = text_(input.name, 30, 'Enter your name.');
+    var mail = input.mail || {};
+    Object.keys(MAIL_COLUMNS).forEach(function (topic) {
+      if (mail[topic] === undefined) return;
+      if (['now', 'day', 'week', 'off'].indexOf(mail[topic]) === -1) fail_('Pick how often to get emails.');
+      me[MAIL_COLUMNS[topic]] = mail[topic];
+    });
+    update_('Members', me);
+  },
+
+  /**
+   * Deletes your own profile. Finished bets keep their points under "Former member",
+   * because removing them would change everyone else's score.
+   */
+  leave: function (me, input) {
+    if (String(input.confirm).trim().toLowerCase() !== 'delete') fail_('Type delete to confirm.');
+    var others = read_('Members').filter(function (m) { return m.active && m.id !== me.id; });
+    if (me.admin && !others.some(function (m) { return m.admin; })) fail_('You are the only admin. Make someone else an admin first.');
+    var now = new Date(), votable = {};
+
+    read_('Pools').forEach(function (p) {
+      var side = sideOf_(p, me.id), live = ['open', 'offered', 'closed'].indexOf(p.status) !== -1;
+      if (isOpen_(p, now.getTime())) votable[p.id] = true;
+      if (side !== -1) {
+        p.options[side] = 'Former member says ' + (side ? 'no' : 'yes');
+      } else if (!live || p.creatorId !== me.id) {
+        return;
+      } else {
+        // Someone who can see the bet takes it over, an admin if possible, so it can still be settled.
+        var heirs = others.filter(function (m) { return canSee_(p, m.id); });
+        var heir = heirs.filter(function (m) { return m.admin; })[0] || heirs[0];
+        if (heir) p.creatorId = heir.id;
+      }
+      if (live && (side !== -1 || p.creatorId === me.id)) {
+        p.status = 'void';
+        p.settledBy = me.id;
+        p.settledAt = now.toISOString();
+      }
+      update_('Pools', p);
+    });
+    // Bottom up, so deleting a row does not move the ones still to go.
+    read_('Picks').reverse().forEach(function (k) {
+      if (k.memberId === me.id && votable[k.poolId]) table_('Picks').deleteRow(k._row);
+    });
+    read_('Groups').reverse().forEach(function (g) {
+      if (!inGroup_(g, me.id)) return;
+      g.members = g.members.filter(function (id) { return id !== me.id; });
+      if (g.members.length < 2) return table_('Groups').deleteRow(g._row);
+      if (g.creatorId === me.id) g.creatorId = g.members[0];
+      update_('Groups', g);
+    });
+    TABLES.Members.forEach(function (col) { if (col !== 'id') me[col] = ''; });
+    me.name = 'Former member';
+    me.left = true;
+    update_('Members', me);
+  },
+
+  /** Anyone can suggest a person. Nobody gets in, or gets an email, until an admin approves. */
+  suggestMember: function (me, input) {
+    var person = newPerson_(input);
+    person.active = false;
+    person.pending = true;
+    person.invitedBy = me.id;
+    insert_('Members', person);
+    read_('Members').filter(function (m) { return m.admin; }).forEach(function (m) {
+      email_(m, 'mine', me.name + ' wants to invite ' + person.name, 'Approve or decline it under People.');
+    });
+  },
+
+  answerSuggestion: function (me, input) {
+    admin_(me);
+    var person = find_('Members', input.id);
+    if (!person || !person.pending) fail_('That suggestion was already answered.');
+    if (input.accept !== true) return table_('Members').deleteRow(person._row);
+    person.pending = false;
+    person.active = true;
+    invite_(me, person, input.note);
+    update_('Members', person);
+  },
+
+  resendInvite: function (me, input) {
+    admin_(me);
+    var person = find_('Members', input.id);
+    if (!person || !person.active || person.joinedAt) fail_('They have already joined.');
+    if (person.invitedAt && Date.now() - Date.parse(person.invitedAt) < 3600000) fail_('You sent one within the last hour. Give it a little time.');
+    invite_(me, person, '');
+    update_('Members', person);
+  },
+
   addMember: function (me, input) {
     admin_(me);
-    var email = text_(input.email, 120, 'Enter their Google email.').toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail_('That does not look like an email address.');
-    var name = text_(input.name, 30, 'Enter their name.');
-    if (byEmail_(email)) fail_('That email is already on the list.');
-    insert_('Members', { id: newId_(), name: name, email: email, admin: false, active: true });
+    var person = newPerson_(input);
+    person.invitedBy = me.id;
+    if (input.invite !== false) invite_(me, person, input.note);
+    insert_('Members', person);
   },
 
   updateMember: function (me, input) {
     admin_(me);
     var member = find_('Members', input.id);
-    if (!member) fail_('That person is not on the list.');
+    if (!member || member.pending || member.left) fail_('That person is not on the list.');
     if (input.active === false && member.id === me.id) fail_('You cannot remove yourself.');
     if (input.name !== undefined) member.name = text_(input.name, 30, 'Enter their name.');
     if (input.active !== undefined) member.active = !!input.active;
+    if (input.admin !== undefined) {
+      if (member.id === me.id && !input.admin) fail_('Ask another admin to change that.');
+      member.admin = !!input.admin;
+    }
     update_('Members', member);
   }
 };
@@ -279,6 +419,13 @@ function finish_(me, pool, status, outcome) {
   pool.settledBy = me.id;
   pool.settledAt = pool.settledAt || new Date().toISOString(); // a correction stays in its own season
   update_('Pools', pool);
+  if (status !== 'settled') return;
+  var picks = read_('Picks').filter(function (p) { return p.poolId === pool.id; }), net = netFor_(pool, picks);
+  read_('Members').forEach(function (m) {
+    if (m.id === me.id || !picks.some(function (p) { return p.memberId === m.id; })) return;
+    var n = net[m.id] || 0;
+    email_(m, 'results', 'Result: ' + pool.title, pool.options[outcome] + '.' + (n ? ' You ' + (n > 0 ? 'won ' : 'lost ') + Math.abs(n) + '.' : ''));
+  });
 }
 
 /** People in a challenge cannot rule on it, admins included. */
@@ -302,16 +449,25 @@ function day_(date) { return Utilities.formatDate(date, Session.getScriptTimeZon
 
 /* ---------- email ---------- */
 
-function email_(member, subject, body) {
-  if (member && member.active && !member.noEmail) outbox.push({ to: member.email, subject: subject, body: body });
+function email_(member, topic, subject, body) {
+  if (member && member.active && mailOf_(member)[topic] === 'now') outbox.push({ to: member.email, subject: subject, body: body });
+}
+
+function appUrl_() { return ScriptApp.getService().getUrl(); }
+
+function invite_(me, member, note) {
+  note = text_(note, 300, '');
+  outbox.push({ invite: true, to: member.email, subject: me.name + ' invited you to Family Pool',
+    body: fill_(INVITE_TEXT, { name: member.name, from: me.name, email: member.email, link: appUrl_(), note: note ? note + '\n\n' : '' }) });
+  member.invitedAt = new Date().toISOString();
 }
 
 /** Runs after the change is saved. A failed email (such as over the daily limit) never undoes a bet. */
 function sendOutbox_() {
   outbox.splice(0).forEach(function (m) {
     try {
-      MailApp.sendEmail(m.to, m.subject, m.body + '\n\nOpen Family Pool: ' + ScriptApp.getService().getUrl() +
-        '\n\nTo stop these emails, turn them off under People.', { name: 'Family Pool' });
+      MailApp.sendEmail(m.to, m.subject, m.invite ? m.body : m.body + '\n\nOpen Family Pool: ' + appUrl_() +
+        '\n\nChoose which emails you get, and how often, under Profile.', { name: 'Family Pool' });
     } catch (err) { console.error(err && err.stack || err); }
   });
 }
@@ -326,10 +482,16 @@ function state_(me) {
 
   return {
     stakeLimit: STAKE_LIMIT,
-    me: { id: me.id, name: me.name, admin: me.admin, alerts: !me.noEmail, doubleReady: !doubleUsed_(me.id, pools, picks) },
-    members: members.map(function (m) {
-      var out = { id: m.id, name: m.name, active: m.active };
-      if (me.admin) out.email = m.email;
+    me: { id: me.id, name: me.name, admin: me.admin, email: me.email, mail: mailOf_(me), doubleReady: !doubleUsed_(me.id, pools, picks) },
+    invite: me.admin ? { text: INVITE_TEXT, link: appUrl_() } : null,
+    // Someone waiting for approval is known only to admins and whoever suggested them.
+    members: members.filter(function (m) { return !m.pending || me.admin || m.invitedBy === me.id; }).map(function (m) {
+      var out = { id: m.id, name: m.name, active: m.active, admin: m.admin, pending: m.pending, left: m.left };
+      if (me.admin || m.pending) {
+        out.email = m.email;
+        out.invitedBy = m.invitedBy;
+        out.invitedAt = m.joinedAt ? '' : m.invitedAt;
+      }
       return out;
     }),
     // Admins see every group and its members, but not the bets inside groups they are not in.
@@ -417,6 +579,13 @@ function signIn_(ticket) {
   var member = byEmail_(data.email);
   if (!member || !member.active) {
     signedOut_(data.email + ' is not on the family list. Ask the person who runs the pool to add it.');
+  }
+  if (!member.joinedAt) {
+    withLock_(function () {
+      member = find_('Members', member.id);
+      member.joinedAt = new Date().toISOString();
+      update_('Members', member);
+    });
   }
   return {
     token: seal_({ use: 'session', id: member.id, exp: Date.now() + SESSION_DAYS * 86400000 }),
@@ -517,9 +686,17 @@ function memberList_(ids, keepId) {
   }).map(function (m) { return m.id; });
 }
 
+function newPerson_(input) {
+  var email = text_(input.email, 120, 'Enter their Google email.').toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail_('That does not look like an email address.');
+  var name = text_(input.name, 30, 'Enter their name.');
+  if (byEmail_(email)) fail_('That email is already on the list.');
+  return { id: newId_(), name: name, email: email, admin: false, active: true };
+}
+
 function byEmail_(email) {
   var key = emailKey_(email);
-  return read_('Members').filter(function (m) { return emailKey_(m.email) === key; })[0];
+  return read_('Members').filter(function (m) { return m.email && emailKey_(m.email) === key; })[0];
 }
 
 /* ---------- spreadsheet storage ---------- */

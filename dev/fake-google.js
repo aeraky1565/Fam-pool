@@ -32,7 +32,7 @@ function load(dir, opts = {}) {
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put(k, v) { cache[k] = v; } }) },
     MailApp: { sendEmail(to, subject, body) { if (mail.fail) throw new Error('quota'); mail.push({ to, subject, body }); } },
     ScriptApp: {
-      getService: () => ({ getUrl: () => 'http://app/' }),
+      getService: () => ({ getUrl: () => 'http://app/exec' }),
       getProjectTriggers: () => triggers.map(n => ({ getHandlerFunction: () => n })),
       newTrigger: n => ({ timeBased() { return this; }, everyDays() { return this; }, atHour() { return this; }, create() { triggers.push(n); } })
     },

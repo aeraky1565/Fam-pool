@@ -6,7 +6,7 @@ function setup() {
   const mom = f.signIn('mom@gmail.com').data.token;
   const must = (t, a, i) => { const r = f.call(t, a, i); assert.ok(r.ok, r.error); return r.data; };
   const no = (t, a, i, re) => { const r = f.call(t, a, i); assert.equal(r.ok, false, a + ' should fail'); if (re) assert.match(r.error, re); return r; };
-  for (const n of ['Dad', 'Ana', 'Ben']) must(mom, 'addMember', { name: n, email: n.toLowerCase() + '@gmail.com' });
+  for (const n of ['Dad', 'Ana', 'Ben']) must(mom, 'addMember', { name: n, email: n.toLowerCase() + '@gmail.com', invite: false });
   const t = { mom }, id = {};
   for (const n of ['dad', 'ana', 'ben']) t[n] = f.signIn(n + '@gmail.com').data.token;
   for (const n in t) id[n] = must(t[n], 'state').me.id;
@@ -223,7 +223,7 @@ test('challenge: matched points, loser confirms, nobody rules on their own', () 
 
 test('email: can be turned off, and a mail failure never loses the bet', () => {
   const { f, t, id, must } = setup();
-  must(t.dad, 'setAlerts', { on: false }); f.mail.length = 0;
+  must(t.dad, 'saveProfile', { mail: { mine: 'off' } }); f.mail.length = 0;
   must(t.ben, 'challenge', { opponentId: id.dad, title: 'x', stake: 1 });
   assert.equal(f.mail.length, 0);
   f.mail.fail = true;
@@ -292,4 +292,100 @@ test('result deadline: optional, flagged and emailed once, never cancels the bet
   must(t.dad, 'answerChallenge', { poolId: rows[3][0], accept: true }); f.mail.length = 0;
   f.ctx.sendReminders();
   assert.deepEqual(f.mail.map(m => m.to), ['ben@gmail.com', 'dad@gmail.com']);
+});
+
+test('invitations: admins send them, members suggest, joining clears the status', () => {
+  const { f, t, id, must, no } = setup();
+  const sue = { name: 'Sue', email: 'Sue@gmail.com', note: 'Come {link} play' };
+  no(t.ben, 'addMember', sue, /admin/);
+  let s = must(t.mom, 'addMember', sue);
+  assert.equal(f.mail.length, 1);
+  assert.equal(f.mail[0].to, 'sue@gmail.com'); assert.equal(f.mail[0].subject, 'mo.m invited you to Family Pool');
+  assert.match(f.mail[0].body, /^Hi Sue,/); assert.match(f.mail[0].body, /Come \{link\} play\n\nTo join:\n1\. Open http:\/\/app\/exec\n/);
+  // The preview in the browser is filled the same way.
+  const v = { name: 'Sue', from: 'mo.m', email: 'sue@gmail.com', link: s.invite.link, note: 'Come {link} play\n\n' };
+  assert.equal(s.invite.text.replace(/\{(\w+)\}/g, (_, k) => v[k]), f.mail[0].body);
+  let row = s.members.find(m => m.name === 'Sue'); assert.ok(row.invitedAt);
+  no(t.mom, 'resendInvite', { id: row.id }, /last hour/); no(t.ben, 'resendInvite', { id: row.id }, /admin/);
+  assert.ok(f.signIn('sue@gmail.com').ok);
+  assert.equal(must(t.mom, 'state').members.find(m => m.name === 'Sue').invitedAt, '');
+  no(t.mom, 'resendInvite', { id: row.id }, /already joined/);
+
+  f.mail.length = 0;
+  s = must(t.ben, 'suggestMember', { name: 'Max', email: 'max@gmail.com' });
+  assert.deepEqual(f.mail.map(m => m.to), ['mo.m@gmail.com']); // the admin, not Max
+  const max = s.members.find(m => m.name === 'Max').id;
+  assert.equal(f.signIn('max@gmail.com').ok, false);
+  assert.equal(must(t.dad, 'state').members.some(m => m.id === max), false);
+  no(t.ben, 'answerSuggestion', { id: max, accept: true }, /admin/); no(t.mom, 'updateMember', { id: max, active: true });
+  must(t.mom, 'answerSuggestion', { id: max, accept: true });
+  assert.equal(f.mail[1].to, 'max@gmail.com'); assert.ok(f.signIn('max@gmail.com').ok);
+  s = must(t.ben, 'suggestMember', { name: 'Zed', email: 'zed@gmail.com' }); f.mail.length = 0;
+  must(t.mom, 'answerSuggestion', { id: s.members.find(m => m.name === 'Zed').id, accept: false });
+  assert.equal(f.mail.length, 0); assert.equal(must(t.ben, 'state').members.some(m => m.name === 'Zed'), false);
+});
+
+test('email frequency: right away, daily, weekly, never', () => {
+  const { f, t, id, must, no, pool, settle } = setup();
+  no(t.dad, 'saveProfile', { mail: { fresh: 'hourly' } });
+  must(t.ana, 'saveProfile', { mail: { fresh: 'now', results: 'now' } });
+  must(t.ben, 'saveProfile', { mail: { fresh: 'week', results: 'off' } });
+  const p = pool('mom', { title: 'Snow?' });
+  assert.deepEqual(f.mail.map(m => [m.to, m.subject]), [['ana@gmail.com', 'New bet: Snow?']]);
+  f.mail.length = 0; pool('mom', { title: 'Private', members: [id.dad] }); assert.equal(f.mail.length, 0);
+  const run = (day, email) => {
+    const R = n => f.ctx.read_(n), m = R('Members').find(x => x.email === email);
+    return f.ctx.digest_(m, { day: true, week: f.ctx.weekOf_(day) === day }, R('Members'), R('Pools'), R('Picks'), Date.parse(day + 'T14:00:00Z'));
+  };
+  const rows = f.books.b.getSheetByName('Pools').rows;
+  rows[1][7] = rows[2][7] = '2026-12-30T12:00:00.000Z'; // a Wednesday
+  assert.match(run('2026-12-31', 'dad@gmail.com'), /New bets to vote on\n- Snow\? \(from mo\.m\)\n- Private/);
+  assert.equal(run('2027-01-01', 'dad@gmail.com'), '');
+  assert.equal(run('2026-12-31', 'ben@gmail.com'), '');
+  assert.equal(run('2027-01-04', 'ben@gmail.com'), 'New bets to vote on\n- Snow? (from mo.m)'); // Monday, without the private bet
+  must(t.ana, 'pick', { poolId: p, option: 0, stake: 5 }); must(t.dad, 'pick', { poolId: p, option: 1, stake: 5 });
+  settle(t.mom, { poolId: p, outcome: 0 });
+  assert.deepEqual(f.mail.map(m => [m.to, m.subject]), [['ana@gmail.com', 'Result: Snow?']]); assert.match(f.mail[0].body, /You won 5/);
+  rows[1][13] = '2026-12-30T12:00:00.000Z';
+  assert.match(run('2026-12-31', 'dad@gmail.com'), /Results\n- Snow\? Yes\. You lost 5\./);
+  // The daily run sends at most once a day.
+  rows[2][7] = new Date(Date.now() - 864e5).toISOString(); f.mail.length = 0;
+  f.ctx.sendReminders(); f.ctx.sendReminders();
+  assert.deepEqual(f.mail.map(m => m.to), ['dad@gmail.com']);
+});
+
+test('deleting a profile erases the person but not other people\'s points', () => {
+  const { f, t, id, must, no, pool, settle } = setup();
+  no(t.mom, 'leave', { confirm: 'delete' }, /only admin/); no(t.dad, 'leave', { confirm: 'yes' }, /Type delete/);
+  const done = pool('dad'); must(t.dad, 'pick', { poolId: done, option: 0, stake: 5 }); must(t.ana, 'pick', { poolId: done, option: 1, stake: 5 });
+  settle(t.dad, { poolId: done, outcome: 1 });
+  const open = pool('dad', { showPicks: true }); must(t.dad, 'pick', { poolId: open, option: 0, stake: 5 }); must(t.ana, 'pick', { poolId: open, option: 1, stake: 5 });
+  const priv = pool('dad', { members: [id.ben] });
+  must(t.dad, 'saveGroup', { name: 'Trio', members: [id.ana, id.ben] }); must(t.dad, 'saveGroup', { name: 'Duo', members: [id.ana] });
+  const c = must(t.dad, 'challenge', { opponentId: id.ben, title: 'x', stake: 2 }).pools[0].id; must(t.ben, 'answerChallenge', { poolId: c, accept: true });
+  assert.deepEqual(must(t.dad, 'leave', { confirm: 'Delete' }), { left: true });
+  no(t.dad, 'state'); assert.equal(f.signIn('dad@gmail.com').ok, false);
+  const s = must(t.ben, 'state'), by = i => s.pools.find(x => x.id === i);
+  assert.equal(s.standings.find(x => x.id === id.ana).net, 5);
+  assert.equal(s.members.find(m => m.id === id.dad).name, 'Former member');
+  assert.equal(by(open).creatorId, id.mom); assert.deepEqual(by(open).picks.map(k => k.memberId), [id.ana]);
+  assert.equal(by(priv).creatorId, id.ben); assert.equal(by(c).status, 'void');
+  assert.deepEqual(s.groups.map(g => [g.name, g.creatorId, g.members.length]), [['Trio', id.ana, 2]]);
+  assert.deepEqual(must(t.ana, 'state').groups.map(g => g.name), ['Trio']);
+  const all = ['Members', 'Pools', 'Groups', 'Picks', 'Summary'].map(n => JSON.stringify(f.books.b.getSheetByName(n).rows)).join();
+  assert.equal(/dad@gmail|Dad/.test(all), false);
+  must(t.mom, 'addMember', { name: 'Dad', email: 'dad@gmail.com' }); assert.ok(f.signIn('dad@gmail.com').ok);
+});
+
+test('upgrade: rows saved by the live version still load, and emails-off is respected', () => {
+  const { f, t, id, must, no } = setup();
+  const sheet = f.books.b.getSheetByName('Members');
+  sheet.rows.forEach((r, i) => { r.length = 6; if (i === 2) r[5] = 'true'; });
+  const s = must(t.dad, 'state');
+  assert.deepEqual(s.me.mail, { mine: 'off', fresh: 'off', results: 'off' });
+  assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'now', fresh: 'day', results: 'day' });
+  assert.equal(must(t.mom, 'state').members.some(m => m.invitedAt || m.pending || m.left), false);
+  f.ctx.setup(); assert.equal(sheet.rows[0].length, 14);
+  must(t.mom, 'updateMember', { id: id.ana, admin: true }); must(t.ana, 'updateMember', { id: id.ben, name: 'Benny' });
+  no(t.mom, 'updateMember', { id: id.mom, admin: false });
 });

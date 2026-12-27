@@ -65,3 +65,23 @@ function emailKey_(email) {
   }
   return parts.join('@');
 }
+
+/* The browser shows this same text as a preview, so people see exactly what will be sent. */
+var INVITE_TEXT = 'Hi {name},\n\n{from} invited you to Family Pool, where we bet on everyday things, just for points.\n\n{note}' +
+  'To join:\n1. Open {link}\n2. Tap "Sign in with Google" and choose {email}\n' +
+  '3. Allow it to see your email address, then tap "Continue"\n\n' +
+  'If you see an error, you may be signed in to several Google accounts. A private window with just this one usually fixes it.';
+
+function fill_(text, values) { return text.replace(/\{(\w+)\}/g, function (_, k) { return values[k]; }); }
+
+/** Email topics and how often each is sent: now, day, week or off. */
+var MAIL_DEFAULTS = { mine: 'now', fresh: 'day', results: 'day' };
+var MAIL_COLUMNS = { mine: 'mailMine', fresh: 'mailFresh', results: 'mailResults' };
+
+function mailOf_(member) {
+  var out = {};
+  Object.keys(MAIL_DEFAULTS).forEach(function (t) { out[t] = member[MAIL_COLUMNS[t]] || (member.noEmail ? 'off' : MAIL_DEFAULTS[t]); });
+  return out;
+}
+
+function shiftDay_(day, n) { return new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10); }

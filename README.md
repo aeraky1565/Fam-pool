@@ -13,7 +13,9 @@ bragging rights: there is no money or payment anywhere.
 - **Challenges:** one person challenges another, and both put down the same points. "I lost" settles it. "I won" needs the other side to agree, or a ruling from an admin who is not in it. Everyone can see challenges.
 - **Seasons:** standings restart each month and the top person is that month's champion. Only challenges and bets open to everyone count, so the whole family sees the same table. All-time standings are kept too.
 - **Result deadline (optional):** a bet or challenge can promise a result by a date. If it is missed, the bet is marked overdue and the people responsible get one email the next morning. It is never cancelled automatically, so stalling does not save a losing wager. Any admin can enter a late result, except in their own challenge.
-- **Email:** people are emailed when they are challenged, answered, told they lost, or late with a result. Each person can turn this off under People. Personal Google accounts can send to about 100 recipients a day.
+- **Joining:** when an admin adds someone, the app emails them an invitation with the link. Anyone else can suggest a person, who gets in only once an admin approves.
+- **Profile:** everyone can change their name, choose how often they get each kind of email (right away, daily, weekly or never), and delete themselves. Deleting removes the name and email from the app and the sheet's current data; finished bets stay under "Former member" so scores do not change. Text people typed into bets, sent emails and the spreadsheet's version history are not erased.
+- **Email:** three kinds: things waiting on you, new bets, and results. Daily and weekly emails go out around 9 in the morning, only when there is something to say. Personal Google accounts can send to about 100 recipients a day.
 - **Lists:** Bets are split into Open, Awaiting result and Finished. A yellow count means something there is waiting on you.
 - **Results:** the person who posted a bet closes voting, then enters the result. Only an admin can correct it afterwards.
 - **Privacy:** people outside a group bet never receive it, including admins. Admins can see, edit and delete every group, but see a group's bets only if they are in it, and only bets posted after they joined. The owner of the spreadsheet can still open the raw data.
@@ -72,7 +74,7 @@ those by hand, run `setup` again to refresh the Summary.
 
 - Weeks and months follow `timeZone` in the main app's `appsscript.json`. It is set to New York time; change it if you live elsewhere.
 - To allow bigger wagers, change `STAKE_LIMIT` at the top of `Code.gs`.
-- To make someone else an admin, set `admin` to `true` for them in the `Members` tab.
+- To make someone else an admin, use Edit next to their name under People.
 - If Google shows "unable to open the file" or uses the wrong account, the person is probably signed in to several Google accounts. A private window with one account fixes it.
 - To sign everyone out, change `AUTH_SECRET` to the same new value in both projects.
 
