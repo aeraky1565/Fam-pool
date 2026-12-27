@@ -36,7 +36,7 @@ const $ = id => document.getElementById(id);
 const draw = () => {
   const v = { name: $('who').value.trim() || 'there', from: $('by').value.trim() || 'Someone', email: 'joe@example.com', link: '#', note: $('extra').value.trim() };
   $('s1').textContent = $('s2').textContent = v.from + ' invited you to Family Pool';
-  $('peek').textContent = 'Hi ' + v.name + ', It is where we bet on everyday things, like who falls asleep first';
+  $('peek').textContent = 'Hi ' + v.name + ', It is where we bet on the big questions in life';
   $('mail').innerHTML = inviteHtml_(v);
 };
 document.addEventListener('input', draw);
