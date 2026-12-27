@@ -429,3 +429,15 @@ test('nobody can make themselves an admin', () => {
   assert.deepEqual(must(t.mom, 'state').members.filter(m => m.admin).map(m => m.id), [id.mom]);
   assert.equal(must(t.ben, 'state').me.admin, false);
 });
+
+test('25 points is the most on any bet or challenge, and earlier bigger votes still count', () => {
+  const { f, t, id, must, no, pool, settle } = setup();
+  const p = pool('mom');
+  must(t.dad, 'pick', { poolId: p, option: 0, stake: 25 }); no(t.dad, 'pick', { poolId: p, option: 0, stake: 26 }, /0 to 25/);
+  no(t.mom, 'createPool', { title: 'x', options: ['a', 'b'], maxStake: 50 }, /0 to 25/);
+  no(t.dad, 'challenge', { opponentId: id.ben, title: 'x', stake: 26 }, /0 to 25/);
+  const rows = f.books.b.getSheetByName('Picks').rows; rows[1][3] = 60; // voted under the old limit
+  must(t.ana, 'pick', { poolId: p, option: 1, stake: 5 });
+  const s = settle(t.mom, { poolId: p, outcome: 1 });
+  assert.equal((s && s.standings ? s : must(t.mom, 'state')).standings.find(x => x.id === id.ana).net, 60);
+});

@@ -17,7 +17,7 @@ var NUMBERS = { option: 1, stake: 1, outcome: 1, maxStake: 1 };
 var BOOLEANS = { admin: 1, active: 1, showPicks: 1, noEmail: 1, pending: 1, left: 1 };
 var LISTS = { members: 1, options: 1, audience: 1, claims: 1, nudged: 1 };
 var SESSION_DAYS = 30;
-var STAKE_LIMIT = 100; // most points on one bet, before a Double Down
+var STAKE_LIMIT = 25; // most points on one bet, before a Double Down
 var outbox = []; // emails to send once the change is saved
 
 /** Run once from the editor. Safe to run again. */

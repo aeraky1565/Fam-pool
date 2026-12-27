@@ -393,7 +393,7 @@ var BOOT = <?!= boot ?>;
       p.audience === '*' ? 'Everyone' : p.audienceName + ': ' + p.audience.map(name).join(', ')];
     if (open) meta.push(p.closesAt ? 'Voting ends ' + when(p.closesAt) : 'Open until ' + (p.creatorId === S.me.id ? 'you end voting' : name(p.creatorId) + ' ends voting'));
     if (p.dueAt && !p.overdue && (open || p.status === 'closed')) meta.push('Answer due ' + when(p.dueAt));
-    if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Up to ' + amount(p.maxStake) + ' each' : 'Just votes');
+    if (open && p.maxStake !== '') meta.push(p.maxStake ? 'Up to ' + amount(Math.min(p.maxStake, S.stakeLimit)) + ' each' : 'Just votes');
 
     return h('article', { class: 'card', id: p.id },
       h('div', {}, h('h3', {}, p.title), h('p', { class: 'soft' }, meta.join(' · ')),
@@ -458,7 +458,7 @@ var BOOT = <?!= boot ?>;
     } },
       h('div', { class: 'stake' },
         !votesOnly && h('div', { class: 'field' }, h('div', { class: 'line' }, h('label', { for: 'w' + p.id }, 'Points'), info('points')),
-          h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? S.stakeLimit : p.maxStake,
+          h('input', { id: 'w' + p.id, type: 'number', inputmode: 'numeric', min: 0, step: 1, max: p.maxStake === '' ? S.stakeLimit : Math.min(p.maxStake, S.stakeLimit),
             placeholder: '0', value: d.stake, oninput: function (e) { d.stake = e.target.value; update(); } })),
         h('button', { class: 'btn go' }, mine ? 'Change my vote' : 'Vote'),
         h('button', { class: 'btn', type: 'button', onclick: function () { delete drafts[p.id]; draw(); } }, 'Cancel')),
@@ -516,9 +516,9 @@ var BOOT = <?!= boot ?>;
     var details = h('textarea', { id: 'pd', maxlength: 500, rows: 2, placeholder: 'It has to stick to the ground to count.' });
     var due = h('input', { id: 'pr', type: 'datetime-local' });
     var closes = h('input', { id: 'pc', type: 'datetime-local' });
-    var limit = h('select', { id: 'pl' }, h('option', { value: '' }, 'Yes, up to ' + S.stakeLimit + ' each'),
-      [50, 25, 10, 5].filter(function (n) { return n < S.stakeLimit; }).map(function (n) { return h('option', { value: n }, 'Yes, up to ' + n + ' each'); }),
+    var limit = h('select', { id: 'pl' }, [5, 10, S.stakeLimit].map(function (n) { return h('option', { value: n }, 'Yes, up to ' + n + ' each'); }),
       h('option', { value: '0' }, 'No, just votes'));
+    limit.value = '10';
     var people = memberChecks([], S.me.id), show = h('input', { type: 'checkbox', id: 'ps' });
     var pickBox = h('fieldset', { hidden: true }, h('legend', {}, 'People'), people.el);
     var who = h('select', { id: 'pw', onchange: function () { pickBox.hidden = who.value !== 'some'; } },
