@@ -462,3 +462,23 @@ test('admins hear once when someone they added joins', () => {
   const row = f.books.b.getSheetByName('Members').rows.find(r => r[0] === id.ben); row[6] = row[7] = row[8] = '';
   assert.ok(f.signIn('ben@gmail.com').ok); assert.equal(f.mail.length, 0);
 });
+
+test('the poster can add people to an open group bet, and nobody else can', () => {
+  const { f, t, id, must, no, pool } = setup();
+  const p = pool('dad', { members: [id.ana] }), sees = who => must(t[who], 'state').pools.some(x => x.id === p);
+  must(t.ana, 'pick', { poolId: p, option: 0, stake: 3 }); must(t.ben, 'saveProfile', { mail: { fresh: 'now' } });
+  no(t.ana, 'addPeople', { poolId: p, members: [id.ben] }, /Only the person/); no(t.mom, 'addPeople', { poolId: p, members: [id.mom] }); no(t.ben, 'addPeople', { poolId: p, members: [id.ben] });
+  no(t.dad, 'addPeople', { poolId: p, members: [] }, /at least one/); no(t.dad, 'addPeople', { poolId: p, members: [id.ana, 'nobody', '*'] }, /at least one/); no(t.dad, 'addPeople', { poolId: p, members: '*' }, /at least one/);
+  assert.equal(sees('ben'), false); f.mail.length = 0;
+  must(t.dad, 'addPeople', { poolId: p, members: [id.ben, id.ana, id.ben] });
+  assert.deepEqual(f.mail.map(m => [m.to, m.subject]), [['ben@gmail.com', 'Dad added you to a bet: Rain?']]);
+  const seen = must(t.ben, 'state').pools.find(x => x.id === p);
+  assert.deepEqual(seen.audience.slice().sort(), [id.dad, id.ana, id.ben].sort()); assert.deepEqual(seen.picks, [{ memberId: id.ana }]); // Ana's vote stays secret
+  assert.equal(sees('mom'), false); must(t.ben, 'pick', { poolId: p, option: 1, stake: 3 });
+  must(t.dad, 'closePool', { poolId: p }); no(t.dad, 'addPeople', { poolId: p, members: [id.mom] }, /Voting has ended/);
+  no(t.mom, 'addPeople', { poolId: pool('mom'), members: [id.ben] }, /already see/);
+  // Someone who joins later sees earlier bets for everyone.
+  const open = pool('dad'); must(t.mom, 'addMember', { name: 'Sue', email: 'sue@gmail.com', invite: false });
+  const sue = f.signIn('sue@gmail.com').data; assert.deepEqual(sue.state.pools.filter(x => x.status === 'open').map(x => x.id).includes(open), true);
+  assert.equal(sue.state.pools.some(x => x.id === p), false); must(sue.token, 'pick', { poolId: open, option: 0, stake: 1 });
+});

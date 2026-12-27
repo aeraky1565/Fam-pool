@@ -229,7 +229,7 @@ var BOOT = <?!= boot ?>;
     double: ['Double Down', 'Makes your points count twice, whether you win or lose. You get one a week, and a new one every Monday. Nobody sees you used it until the votes are shown.'],
     challenge: ['challenges', 'You against one other person, with the same points each. The loser taps “I lost” and the winner gets the points. If you both say you won, an admin who is not in it decides.'],
     outcomes: ['the choices', 'List what could happen, like Yes and No, or Mom, Dad and Ana. You can have 2 to 8. Each person votes for one.'],
-    who: ['who this is for', 'Only these people can see the bet and vote. Bets for everyone also count in the monthly standings.'],
+    who: ['who this is for', 'Only these people can see the bet and vote. You can add more people until voting ends. Bets for everyone also count in the monthly standings.'],
     show: ['seeing votes early', 'Leave this off and votes stay secret until voting ends, so nobody copies anybody. Turn it on and everyone sees each vote as it happens.'],
     closes: ['when voting stops', 'After this time nobody can vote, and all votes are shown. Leave it empty and you end the voting yourself with a button.'],
     due: ['the answer date', 'When you expect to know what happened, so people are not left waiting. If you are late, the bet is marked overdue. Nobody loses points for that.'],
@@ -472,10 +472,27 @@ var BOOT = <?!= boot ?>;
     var done = p.status === 'settled' || p.status === 'void';
     return h('div', { class: 'actions' },
       p.status !== 'open' && h('button', { class: 'btn small', onclick: function () { settleDialog(p); } }, done ? 'Correct the result' : 'Enter the result'),
+      canAdd(p).length > 0 && h('button', { class: 'btn small', onclick: function () { addDialog(p); } }, 'Add people'),
       p.status === 'open' && h('button', { class: 'btn small', onclick: function () { closeDialog(p); } }, p.secret ? 'End voting and show votes' : 'End voting'),
       p.status === 'open' && h('button', { class: 'btn small', onclick: function () { voidDialog(p); } }, 'Call it off'));
   }
 
+  function canAdd(p) {
+    return p.status === 'open' && p.creatorId === S.me.id && p.audience !== '*' ? others().filter(function (m) { return p.audience.indexOf(m.id) === -1; }) : [];
+  }
+  function addDialog(p) {
+    var boxes = canAdd(p).map(function (m) { return { id: m.id, name: m.name, el: h('input', { type: 'checkbox' }) }; });
+    dialog('Add people to this bet', 'Add them', [
+      h('p', { class: 'soft' }, p.title),
+      h('fieldset', {}, h('legend', {}, 'Who should join?'), h('div', { class: 'checks' }, boxes.map(function (b) { return h('label', { class: 'check' }, b.el, b.name); }))),
+      h('p', {}, p.secret ? 'They will see this bet and who has voted. How people voted stays secret until voting ends.' : 'They will see this bet and every vote so far.'),
+      h('p', { class: 'soft' }, 'You cannot take them out again later.')
+    ], function () {
+      var chosen = boxes.filter(function (b) { return b.el.checked; });
+      return act('addPeople', { poolId: p.id, members: chosen.map(function (b) { return b.id; }) },
+        chosen.length === 1 ? chosen[0].name + ' can vote on this now' : chosen.length + ' people can vote on this now');
+    });
+  }
   function closeDialog(p) {
     var left = waitingOn(p);
     dialog(p.secret ? 'End voting and show every vote?' : 'End voting?', p.secret ? 'End and show' : 'End it', [
@@ -783,7 +800,7 @@ var BOOT = <?!= boot ?>;
       field('gn', 'Name', n),
       h('fieldset', {}, h('legend', {}, 'Who is in it, besides ' + byline(owner) + '?'), people.el),
       !S.me.admin && h('p', { class: 'soft' }, 'Admins can see and change this group. They see its bets only if they are in it.'),
-      g && h('p', { class: 'soft' }, (owner === S.me.id ? '' : 'Made by ' + name(owner) + ', who always stays in it. ') + 'Changes apply to new bets. Bets already posted keep the same people.'),
+      g && h('p', { class: 'soft' }, (owner === S.me.id ? '' : 'Made by ' + name(owner) + ', who always stays in it. ') + 'Changes apply to new bets. To add someone to a bet you already posted, use Add people on that bet.'),
       g && h('label', { class: 'check' }, del, 'Delete this group')
     ], function () {
       return del.checked ? act('deleteGroup', { id: g.id }, 'Group deleted')

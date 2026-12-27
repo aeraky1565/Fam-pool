@@ -9,6 +9,7 @@ bragging rights: there is no money or payment anywhere.
 
 - **Points:** put 0 to 25 whole points on a bet. New bets start at up to 10 each; the poster can choose 5, 25 or just votes. Losing points are shared among the winners in proportion to what each risked. If nobody wagered on the winner, or nobody wagered against it, all points are returned. A vote with no wager counts toward your record only.
 - **Secret ballot:** picks and wagers stay hidden until voting closes, even from the poster and admins. Until then people see only who has voted and the total points. The poster can choose to show picks as they come in instead.
+- **Adding people later:** bets for everyone include new members automatically. On a bet for a group or picked people, whoever posted it can add people while voting is open, but not remove them.
 - **Double Down:** once a week (Monday to Sunday), each person can double one wager, win or lose. It stays hidden until the reveal, and a bet that is called off gives it back.
 - **Challenges:** one person challenges another, and both put down the same points. "I lost" settles it. "I won" needs the other side to agree, or a ruling from an admin who is not in it. Everyone can see challenges.
 - **Seasons:** standings restart each month and the top person is that month's champion. Only challenges and bets open to everyone count, so the whole family sees the same table. All-time standings are kept too.

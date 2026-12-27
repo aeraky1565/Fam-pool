@@ -225,6 +225,21 @@ var ACTIONS = {
     if (old) { row._row = old._row; update_('Picks', row); } else insert_('Picks', row);
   },
 
+  /** The poster can let more people into a bet that is still open. Nobody can be taken out, so no vote is lost. */
+  addPeople: function (me, input) {
+    var pool = poolFor_(me, input.poolId);
+    if (pool.creatorId !== me.id) fail_('Only the person who posted this bet can add people.');
+    if (!isOpen_(pool, Date.now())) fail_('Voting has ended, so nobody can be added.');
+    if (pool.opponentId || pool.audience === '*') fail_('Everyone can already see this one.');
+    var added = memberList_(input.members, '').filter(function (id) { return pool.audience.indexOf(id) === -1; });
+    if (!added.length) fail_('Pick at least one person to add.');
+    pool.audience = pool.audience.concat(added);
+    update_('Pools', pool);
+    read_('Members').forEach(function (m) {
+      if (added.indexOf(m.id) !== -1) email_(m, 'fresh', me.name + ' added you to a bet: ' + pool.title, 'Cast your vote before voting ends.');
+    });
+  },
+
   closePool: function (me, input) {
     var pool = manage_(me, input.poolId);
     if (!isOpen_(pool, Date.now())) fail_('Picks are already closed.');
