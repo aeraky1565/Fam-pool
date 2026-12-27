@@ -7,7 +7,7 @@
  */
 var TABLES = {
   Members: ['id', 'name', 'email', 'admin', 'active', 'noEmail', 'invitedBy', 'invitedAt', 'joinedAt', 'pending', 'left',
-    'mailMine', 'mailFresh', 'mailResults'],
+    'mailMine', 'mailFresh', 'mailResults', 'nudged'],
   Groups: ['id', 'name', 'creatorId', 'members'],
   Pools: ['id', 'title', 'details', 'options', 'audience', 'audienceName', 'creatorId', 'createdAt',
     'closesAt', 'maxStake', 'status', 'outcome', 'settledBy', 'settledAt', 'showPicks', 'opponentId', 'claims', 'dueAt', 'remindedAt'],
@@ -15,7 +15,7 @@ var TABLES = {
 };
 var NUMBERS = { option: 1, stake: 1, outcome: 1, maxStake: 1 };
 var BOOLEANS = { admin: 1, active: 1, showPicks: 1, noEmail: 1, pending: 1, left: 1 };
-var LISTS = { members: 1, options: 1, audience: 1, claims: 1 };
+var LISTS = { members: 1, options: 1, audience: 1, claims: 1, nudged: 1 };
 var SESSION_DAYS = 30;
 var STAKE_LIMIT = 100; // most points on one bet, before a Double Down
 var outbox = []; // emails to send once the change is saved
@@ -74,11 +74,16 @@ function sendDigests_(now) {
   var members = read_('Members'), pools = read_('Pools'), picks = read_('Picks');
   members.filter(function (m) { return m.active; }).forEach(function (m) {
     var body = digest_(m, { day: true, week: weekOf_(today) === today }, members, pools, picks, now);
-    if (body) outbox.push({ to: m.email, subject: 'Your Family Pool update', body: body });
+    if (body.nudged) { m.nudged = body.nudged; update_('Members', m); }
+    if (body.text) outbox.push({ to: m.email, subject: 'Your Family Pool update', body: body.text });
   });
 }
 
-/** One person's digest, or '' when there is nothing to say. due: which frequencies go out today. */
+/**
+ * One person's digest: {text, nudged}. text is '' when there is nothing to say.
+ * nudged remembers what they were already told is waiting, so each thing is mentioned
+ * once, and once more if its result becomes overdue. due: which frequencies go out today.
+ */
 function digest_(me, due, members, pools, picks, now) {
   var mail = mailOf_(me), today = day_(new Date(now)), names = {}, byPool = groupBy_(picks, 'poolId'), out = [];
   members.forEach(function (m) { names[m.id] = m.name; });
@@ -91,13 +96,22 @@ function digest_(me, due, members, pools, picks, now) {
   function section(topic, title, lines) {
     if (due[mail[topic]] && lines.length) out.push(title + '\n' + lines.map(function (l) { return '- ' + l; }).join('\n'));
   }
+  var told = me.nudged || [], nudged = [];
+  function nudge(key, line) {
+    nudged.push(key);
+    return told.indexOf(key) === -1 ? line : '';
+  }
   section('mine', 'Waiting on you', seen.map(function (p) {
     var side = sideOf_(p, me.id), claims = p.claims || [];
-    if (p.status === 'offered' && side === 1) return names[p.creatorId] + ' challenged you: ' + p.title;
-    if (p.status === 'closed' && side !== -1 && claims.length && claims.indexOf(me.id) === -1) return names[claims[0]] + ' says they won: ' + p.title;
-    if (!p.opponentId && p.creatorId === me.id && (p.status === 'closed' || isOverdue_(p, now) || (p.status === 'open' && !isOpen_(p, now)))) return 'Enter the result: ' + p.title;
-    return '';
-  }).filter(Boolean));
+    if (p.status === 'offered' && side === 1) return nudge(p.id + ':offer', names[p.creatorId] + ' challenged you: ' + p.title);
+    if (p.status === 'closed' && side !== -1 && claims.length && claims.indexOf(me.id) === -1) return nudge(p.id + ':claim', names[claims[0]] + ' says they won: ' + p.title);
+    if (!p.opponentId && p.creatorId === me.id && (p.status === 'closed' || isOverdue_(p, now) || (p.status === 'open' && !isOpen_(p, now)))) {
+      return nudge(p.id + (isOverdue_(p, now) ? ':late' : ':result'), (isOverdue_(p, now) ? 'Result overdue: ' : 'Enter the result: ') + p.title);
+    }
+    return side !== -1 && isOverdue_(p, now) ? nudge(p.id + ':late', 'Result overdue: ' + p.title) : '';
+  }).concat(members.map(function (m) {
+    return me.admin && m.pending ? nudge(m.id, 'Approve or decline ' + m.name + ', suggested by ' + (names[m.invitedBy] || 'someone')) : '';
+  })).filter(Boolean));
   section('fresh', 'New bets to vote on', seen.filter(function (p) {
     return recent(p.createdAt, 'fresh') && isOpen_(p, now) && p.creatorId !== me.id && !mine(p);
   }).map(function (p) { return p.title + ' (from ' + names[p.creatorId] + ')'; }));
@@ -107,7 +121,7 @@ function digest_(me, due, members, pools, picks, now) {
     var net = netFor_(p, byPool[p.id])[me.id] || 0;
     return p.title + ' ' + p.options[p.outcome] + '.' + (net ? ' You ' + (net > 0 ? 'won ' : 'lost ') + Math.abs(net) + '.' : '');
   }));
-  return out.join('\n\n');
+  return { text: out.join('\n\n'), nudged: due[mail.mine] ? nudged : null };
 }
 
 function doGet(e) {

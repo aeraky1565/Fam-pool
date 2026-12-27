@@ -672,7 +672,7 @@ var BOOT = <?!= boot ?>;
         pick.value = S.me.mail[t[0]];
         return h('div', { class: 'row' }, h('div', {}, h('label', { for: 'mail-' + t[0] }, t[1]), h('div', { class: 'soft' }, t[2])), h('div', { class: 'often' }, pick));
       })),
-      h('div', { class: 'row' }, h('p', { class: 'soft' }, 'Daily emails come around 9 in the morning, weekly ones on Monday. If there is nothing new, nothing is sent.'),
+      h('div', { class: 'row' }, h('p', { class: 'soft' }, 'You start with very few emails; turn them up or down here. Daily ones come around 9 in the morning, weekly ones on Monday, and only when there is something new.'),
         h('button', { class: 'btn small', onclick: function () { tap('saveProfile', { mail: { mine: 'off', fresh: 'off', results: 'off' } }, 'All emails are off'); } }, 'Turn all off')),
       h('h2', {}, 'Invite'),
       h('section', { class: 'card' }, h('p', {}, S.me.admin ? 'Add someone and they get an email with the link and how to join.' : 'Know someone who should be in on this? Suggest them and an admin will approve.'),

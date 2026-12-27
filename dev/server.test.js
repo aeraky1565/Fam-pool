@@ -10,6 +10,8 @@ function setup() {
   const t = { mom }, id = {};
   for (const n of ['dad', 'ana', 'ben']) t[n] = f.signIn(n + '@gmail.com').data.token;
   for (const n in t) id[n] = must(t[n], 'state').me.id;
+  // Most tests want emails at once; the light defaults have their own test.
+  for (const n in t) must(t[n], 'saveProfile', { mail: { mine: 'now', fresh: 'day', results: 'day' } });
   const pool = (who, extra) => must(t[who], 'createPool', { title: 'Rain?', options: ['Yes', 'No'], ...extra }).pools[0].id;
   const settle = (token, i) => { f.call(token, 'closePool', { poolId: i.poolId }); return must(token, 'settlePool', i); };
   return { f, t, id, must, no, pool, settle };
@@ -335,7 +337,7 @@ test('email frequency: right away, daily, weekly, never', () => {
   f.mail.length = 0; pool('mom', { title: 'Private', members: [id.dad] }); assert.equal(f.mail.length, 0);
   const run = (day, email) => {
     const R = n => f.ctx.read_(n), m = R('Members').find(x => x.email === email);
-    return f.ctx.digest_(m, { day: true, week: f.ctx.weekOf_(day) === day }, R('Members'), R('Pools'), R('Picks'), Date.parse(day + 'T14:00:00Z'));
+    return f.ctx.digest_(m, { day: true, week: f.ctx.weekOf_(day) === day }, R('Members'), R('Pools'), R('Picks'), Date.parse(day + 'T14:00:00Z')).text;
   };
   const rows = f.books.b.getSheetByName('Pools').rows;
   rows[1][7] = rows[2][7] = '2026-12-30T12:00:00.000Z'; // a Wednesday
@@ -383,9 +385,30 @@ test('upgrade: rows saved by the live version still load, and emails-off is resp
   sheet.rows.forEach((r, i) => { r.length = 6; if (i === 2) r[5] = 'true'; });
   const s = must(t.dad, 'state');
   assert.deepEqual(s.me.mail, { mine: 'off', fresh: 'off', results: 'off' });
-  assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'now', fresh: 'day', results: 'day' });
+  assert.deepEqual(must(t.ana, 'state').me.mail, { mine: 'day', fresh: 'week', results: 'week' });
   assert.equal(must(t.mom, 'state').members.some(m => m.invitedAt || m.pending || m.left), false);
-  f.ctx.setup(); assert.equal(sheet.rows[0].length, 14);
+  f.ctx.setup(); assert.equal(sheet.rows[0].length, 15);
   must(t.mom, 'updateMember', { id: id.ana, admin: true }); must(t.ana, 'updateMember', { id: id.ben, name: 'Benny' });
   no(t.mom, 'updateMember', { id: id.mom, admin: false });
+});
+
+test('emails start light: nothing at once, each waiting item once, Monday summary', () => {
+  const { f, t, id, must, pool } = setup();
+  must(t.mom, 'addMember', { name: 'Sue', email: 'sue@gmail.com', invite: false });
+  const sue = f.signIn('sue@gmail.com').data, tk = sue.token;
+  assert.deepEqual(sue.state.me.mail, { mine: 'day', fresh: 'week', results: 'week' });
+  f.mail.length = 0;
+  const c = must(t.ben, 'challenge', { opponentId: sue.state.me.id, title: 'Duel', stake: 1 }).pools[0].id;
+  pool('mom', { title: 'Snow?' });
+  assert.equal(f.mail.some(m => m.to === 'sue@gmail.com'), false);
+  f.books.b.getSheetByName('Pools').rows[2][7] = '2026-12-31T12:00:00.000Z';
+  const run = day => { f.props.LAST_DIGEST = ''; f.mail.length = 0; f.ctx.outbox.length = 0; f.ctx.sendDigests_(Date.parse(day + 'T14:00:00Z')); f.ctx.sendOutbox_(); return (f.mail.find(m => m.to === 'sue@gmail.com') || { body: '' }).body.split('\n\nOpen')[0]; };
+  assert.equal(run('2027-01-01'), 'Waiting on you\n- mo.m'.replace('mo.m', 'Ben challenged you: Duel'));
+  assert.equal(run('2027-01-02'), ''); // still unanswered, but not repeated
+  assert.equal(run('2027-01-04'), 'New bets to vote on\n- Snow? (from mo.m)'); // Monday
+  must(tk, 'answerChallenge', { poolId: c, accept: true }); must(t.ben, 'claim', { poolId: c, won: true });
+  assert.match(run('2027-01-05'), /Ben says they won: Duel/); assert.equal(run('2027-01-06'), '');
+  // Suggestions reach admins on a daily setting too.
+  must(t.mom, 'saveProfile', { mail: { mine: 'day' } }); must(t.dad, 'suggestMember', { name: 'Max', email: 'max@gmail.com' });
+  run('2027-01-07'); assert.match(f.mail.find(m => m.to === 'mo.m@gmail.com').body, /Approve or decline Max, suggested by Dad/);
 });

@@ -45,7 +45,7 @@ function shell(api, ticketFor, seed, poolRows, digest) {
   see.addEventListener('click', () => open(sent[0].subject, 'To: ' + sent[0].to + '\n\n' + sent[0].body));
   document.getElementById('mock-digest').addEventListener('click', () => {
     const body = digest(who + '@example.com');
-    open('Your Family Pool update', body || 'Nothing to send: this person has no daily emails on, or nothing new.');
+    open('Your Family Pool update', body || 'Nothing to send: this person has emails off, or nothing is new.');
   });
   let who = 'mom';
   const run = (ok, bad) => ({ withSuccessHandler: f => run(f, bad), withFailureHandler: f => run(ok, f),
@@ -77,7 +77,7 @@ html = swap(html, '</style>', `:root[data-theme=light] { color-scheme: light; ${
 .mock select { width: auto; min-height: 44px; }
 </style>`);
 html = swap(html, '<header>', `<div class="mock"><div class="wrap"><span id="mock-note" role="status">Mockup with a made-up family. Nothing is saved.</span> <button class="btn small" id="mock-see" hidden>Read the email</button>
-<button class="btn small" id="mock-digest">Tomorrow’s daily email</button>
+<button class="btn small" id="mock-digest">Sample Monday email</button>
 <label for="mock-who">See it as <select id="mock-who"><option value="mom">Mom (admin)</option><option value="dad">Dad</option><option value="ana">Ana</option><option value="ben">Ben</option><option value="grandpa">Grandpa</option></select></label></div></div>
 <dialog id="mock-letter" aria-label="Email"><form method="dialog"><h3></h3><div class="letter"></div><div class="actions"><button class="btn">Close</button></div></form></dialog>
 <header>`);
@@ -92,8 +92,7 @@ setup();
 (${shell})(api, function (email) {
   return seal_({ use: 'ticket', email: email, exp: Date.now() + 60000, nonce: Utilities.getUuid() });
 }, ${require('./seed')}, fake.poolRows, function (email) {
-  // Tomorrow morning's daily email for this person.
-  return byEmail_(email) && digest_(byEmail_(email), { day: true }, read_('Members'), read_('Pools'), read_('Picks'), Date.now() + 86400000);
+  return byEmail_(email) && digest_(byEmail_(email), { day: true, week: true }, read_('Members'), read_('Pools'), read_('Picks'), Date.now() + 86400000).text;
 });
 })();`);
 html = swap(html, '  start();\n})();', `  window.mockRestart = function () {
