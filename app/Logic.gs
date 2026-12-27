@@ -67,7 +67,7 @@ function emailKey_(email) {
 }
 
 /* The browser shows this same text as a preview, so people see exactly what will be sent. */
-var INVITE_TEXT = 'Hi {name},\n\n{from} invited you to Family Pool, where we bet on everyday things, just for points.\n\n{note}' +
+var INVITE_TEXT = 'Hi {name},\n\n{from} invited you to Family Pool, where we bet on everyday things, just for fun. Points keep track of who called it, and who will never hear the end of it.\n\n{note}' +
   'To join:\n1. Open {link}\n2. Tap "Sign in with Google" and choose {email}\n' +
   '3. Say yes to sharing your email address, so we know it is you, and tap "Continue"\n\n' +
   'Stuck? Just reply to this email and {from} will help.';
@@ -106,7 +106,7 @@ var INVITE_HTML = (function () {
     '<tr><td style="background:#0f5a4d;padding:22px 24px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' + balls + '</tr></table>' +
     '<div style="color:#ffffff;font-size:25px;line-height:1.2;font-weight:800;padding-top:12px;">{from} invited you to Family Pool</div></td></tr>' +
     '<tr><td style="padding:22px 24px 24px;">' +
-    '<div>Hi {name},</div><div style="padding-top:10px;">It is where we bet on everyday things, like who falls asleep first during the movie. Just for points.</div>{note}' +
+    '<div>Hi {name},</div><div style="padding-top:10px;">It is where we bet on everyday things, like who falls asleep first during the movie.</div><div style="padding-top:10px;"><b>It is just for fun.</b> Points keep track of who called it, and who will never hear the end of it.</div>{note}' +
     '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 18px;"><tr><td style="background:#ffd23f;border-radius:12px;">' +
     '<a href="{link}" style="display:inline-block;padding:14px 26px;color:#17211f;font-weight:700;font-size:17px;text-decoration:none;">Join Family Pool</a></td></tr></table>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;"><tr><td colspan="2" style="padding-bottom:4px;font-weight:700;">It takes about a minute:</td></tr>' + steps + '</table>' +
