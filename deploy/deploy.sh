@@ -12,8 +12,16 @@ clasp=${CLASP:-$root/deploy/node_modules/.bin/clasp}
 [ -n "${SCRIPT_ID:-}" ] || { echo "::error::The script ID secret for '$dir' is missing."; exit 1; }
 
 # Accept a pasted editor link or stray spaces and quotes; describe other mistakes without showing the value.
-SCRIPT_ID=$(printf '%s' "$SCRIPT_ID" | tr -d "[:space:]\"'")
-[[ $SCRIPT_ID =~ /projects/([A-Za-z0-9_-]+) ]] && SCRIPT_ID=${BASH_REMATCH[1]}
+clean() {
+  local id; id=$(printf '%s' "$1" | tr -d "[:space:]\"'")
+  [[ $id =~ /projects/([A-Za-z0-9_-]+) ]] && id=${BASH_REMATCH[1]}
+  printf '%s' "$id"
+}
+SCRIPT_ID=$(clean "$SCRIPT_ID")
+if [ "$SCRIPT_ID" = "$(clean "${OTHER_ID:-}")" ]; then
+  echo "::error::APP_SCRIPT_ID and GATE_SCRIPT_ID are the same project, so one would overwrite the other. Nothing was uploaded."
+  exit 1
+fi
 hint="Copy it from script.google.com: open the project, then Project Settings > IDs > Script ID."
 case $SCRIPT_ID in
   AKfyc*) echo "::error::The ID saved for '$dir' is a deployment ID, not a Script ID. $hint"; exit 1 ;;
@@ -44,7 +52,7 @@ run "list deployments" --json list-deployments
 mapfile -t ids < <(jq -r '.[] | select(.versionNumber != null) | .deploymentId' "$tmp/out")
 note="GitHub ${GITHUB_SHA:-local}"
 case ${#ids[@]} in
-  0) run "create the web app" create-deployment --description "${note:0:14}"; echo "$dir: created the web app." ;;
-  1) run "update the web app" update-deployment "${ids[0]}" --description "${note:0:14}"; echo "$dir: updated the web app. Its link is unchanged." ;;
+  0) run "create the web app" create-deployment --description "${note:0:14}"; echo "::notice::$dir: created the web app." ;;
+  1) run "update the web app" update-deployment "${ids[0]}" --description "${note:0:14}"; echo "::notice::$dir: updated the web app. Its link is unchanged." ;;
   *) echo "::error::'$dir' has ${#ids[@]} deployments, so it is unclear which one the family uses. In Apps Script, open Deploy > Manage deployments and archive the extras."; exit 1 ;;
 esac

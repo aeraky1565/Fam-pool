@@ -30,8 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { dir: app, id: APP_SCRIPT_ID }
-          - { dir: gate, id: GATE_SCRIPT_ID }
+          - { dir: app, id: APP_SCRIPT_ID, other: GATE_SCRIPT_ID }
+          - { dir: gate, id: GATE_SCRIPT_ID, other: APP_SCRIPT_ID }
     steps:
       - uses: actions/checkout@v5
         with: { persist-credentials: false }
@@ -43,3 +43,4 @@ jobs:
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
           SCRIPT_ID: ${{ secrets[matrix.id] }}
+          OTHER_ID: ${{ secrets[matrix.other] }}
