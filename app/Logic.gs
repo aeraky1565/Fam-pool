@@ -69,8 +69,8 @@ function emailKey_(email) {
 /* The browser shows this same text as a preview, so people see exactly what will be sent. */
 var INVITE_TEXT = 'Hi {name},\n\n{from} invited you to Family Pool, where we bet on everyday things, just for points.\n\n{note}' +
   'To join:\n1. Open {link}\n2. Tap "Sign in with Google" and choose {email}\n' +
-  '3. Allow it to see your email address, then tap "Continue"\n\n' +
-  'If you see an error, you may be signed in to several Google accounts. A private window with just this one usually fixes it.';
+  '3. Say yes to sharing your email address, so we know it is you, and tap "Continue"\n\n' +
+  'Stuck? Just reply to this email and {from} will help.';
 
 function fill_(text, values) { return text.replace(/\{(\w+)\}/g, function (_, k) { return values[k]; }); }
 
@@ -85,3 +85,44 @@ function mailOf_(member) {
 }
 
 function shiftDay_(day, n) { return new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10); }
+
+/*
+ * The designed version of the invitation. Mail apps ignore most CSS, so this uses tables and
+ * inline styles, and no images (which are often blocked). INVITE_TEXT goes along as the plain version.
+ */
+var INVITE_HTML = (function () {
+  var font = 'font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;';
+  var balls = [['#f2b705', 1], ['#2467c9', 2], ['#d43a2f', 3]].map(function (b) {
+    return '<td width="30" height="30" align="center" style="width:30px;height:30px;border-radius:15px;background:' + b[0] + ';padding:0;">' +
+      '<div style="width:18px;height:18px;border-radius:9px;background:#ffffff;color:#17211f;font:700 11px/18px Arial,sans-serif;margin:0 auto;">' + b[1] + '</div></td>' +
+      '<td width="5" style="padding:0;"></td>';
+  }).join('');
+  var steps = ['Tap the button above.', 'Tap <b>Sign in with Google</b> and choose <b>{email}</b>.', 'Say yes to sharing your email address, so we know it is you, and tap <b>Continue</b>.']
+    .map(function (s, i) {
+      return '<tr><td width="26" valign="top" style="padding:5px 0;color:#0f5a4d;font-weight:700;">' + (i + 1) + '</td><td style="padding:5px 0;">' + s + '</td></tr>';
+    }).join('');
+  return '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#e9efed;' + font + 'font-size:16px;line-height:1.5;color:#17211f;"><tr><td align="center" style="padding:20px 12px;">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;text-align:left;">' +
+    '<tr><td style="background:#0f5a4d;padding:22px 24px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr>' + balls + '</tr></table>' +
+    '<div style="color:#ffffff;font-size:25px;line-height:1.2;font-weight:800;padding-top:12px;">{from} invited you to Family Pool</div></td></tr>' +
+    '<tr><td style="padding:22px 24px 24px;">' +
+    '<div>Hi {name},</div><div style="padding-top:10px;">It is where we bet on everyday things, like who falls asleep first during the movie. Just for points.</div>{note}' +
+    '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:22px 0 18px;"><tr><td style="background:#ffd23f;border-radius:12px;">' +
+    '<a href="{link}" style="display:inline-block;padding:14px 26px;color:#17211f;font-weight:700;font-size:17px;text-decoration:none;">Join Family Pool</a></td></tr></table>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;"><tr><td colspan="2" style="padding-bottom:4px;font-weight:700;">It takes about a minute:</td></tr>' + steps + '</table>' +
+    '<div style="border-top:1px solid #d3dcd9;margin-top:18px;padding-top:14px;font-size:14px;color:#56655f;"><b>Stuck?</b> Just reply to this email and {from} will help.' +
+    '<br>Not expecting this? You can ignore it.</div></td></tr></table></td></tr></table>';
+})();
+var INVITE_NOTE_HTML = '<div style="margin-top:16px;padding:12px 16px;background:#f1f5f4;border-radius:12px;white-space:pre-wrap;">{note}<div style="padding-top:4px;font-size:14px;color:#56655f;">{from}</div></div>';
+
+function escapeHtml_(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** values: name, from, email, link, note (all plain text). */
+function inviteHtml_(values) {
+  var safe = {};
+  Object.keys(values).forEach(function (k) { safe[k] = escapeHtml_(values[k]); });
+  safe.note = safe.note && fill_(INVITE_NOTE_HTML, safe);
+  return fill_(INVITE_HTML, safe);
+}

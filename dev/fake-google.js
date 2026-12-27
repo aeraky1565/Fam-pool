@@ -30,7 +30,7 @@ function load(dir, opts = {}) {
     console,
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty(k, v) { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put(k, v) { cache[k] = v; } }) },
-    MailApp: { sendEmail(to, subject, body) { if (mail.fail) throw new Error('quota'); mail.push({ to, subject, body }); } },
+    MailApp: { sendEmail(to, subject, body, options) { if (mail.fail) throw new Error('quota'); mail.push({ to, subject, body, html: options.htmlBody, replyTo: options.replyTo }); } },
     ScriptApp: {
       getService: () => ({ getUrl: () => 'http://app/exec' }),
       getProjectTriggers: () => triggers.map(n => ({ getHandlerFunction: () => n })),

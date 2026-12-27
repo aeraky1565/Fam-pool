@@ -471,8 +471,10 @@ function appUrl_() { return ScriptApp.getService().getUrl(); }
 
 function invite_(me, member, note) {
   note = text_(note, 300, '');
-  outbox.push({ invite: true, to: member.email, subject: me.name + ' invited you to Family Pool',
-    body: fill_(INVITE_TEXT, { name: member.name, from: me.name, email: member.email, link: appUrl_(), note: note ? note + '\n\n' : '' }) });
+  var v = { name: member.name, from: me.name, email: member.email, link: appUrl_(), note: note };
+  var html = inviteHtml_(v);
+  if (note) v.note += '\n\n';
+  outbox.push({ invite: true, to: member.email, subject: me.name + ' invited you to Family Pool', body: fill_(INVITE_TEXT, v), html: html, replyTo: me.email });
   member.invitedAt = new Date().toISOString();
 }
 
@@ -480,8 +482,11 @@ function invite_(me, member, note) {
 function sendOutbox_() {
   outbox.splice(0).forEach(function (m) {
     try {
+      var options = { name: 'Family Pool' };
+      if (m.html) options.htmlBody = m.html;
+      if (m.replyTo) options.replyTo = m.replyTo;
       MailApp.sendEmail(m.to, m.subject, m.invite ? m.body : m.body + '\n\nOpen Family Pool: ' + appUrl_() +
-        '\n\nChoose which emails you get, and how often, under Profile.', { name: 'Family Pool' });
+        '\n\nChoose which emails you get, and how often, under Profile.', options);
     } catch (err) { console.error(err && err.stack || err); }
   });
 }
@@ -497,7 +502,7 @@ function state_(me) {
   return {
     stakeLimit: STAKE_LIMIT,
     me: { id: me.id, name: me.name, admin: me.admin, email: me.email, mail: mailOf_(me), doubleReady: !doubleUsed_(me.id, pools, picks) },
-    invite: me.admin ? { text: INVITE_TEXT, link: appUrl_() } : null,
+    invite: me.admin ? { html: INVITE_HTML, noteHtml: INVITE_NOTE_HTML, link: appUrl_() } : null,
     // Someone waiting for approval is known only to admins and whoever suggested them.
     members: members.filter(function (m) { return !m.pending || me.admin || m.invitedBy === me.id; }).map(function (m) {
       var out = { id: m.id, name: m.name, active: m.active, admin: m.admin, pending: m.pending, left: m.left };

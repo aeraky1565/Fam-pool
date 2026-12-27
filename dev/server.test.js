@@ -304,9 +304,13 @@ test('invitations: admins send them, members suggest, joining clears the status'
   assert.equal(f.mail.length, 1);
   assert.equal(f.mail[0].to, 'sue@gmail.com'); assert.equal(f.mail[0].subject, 'mo.m invited you to Family Pool');
   assert.match(f.mail[0].body, /^Hi Sue,/); assert.match(f.mail[0].body, /Come \{link\} play\n\nTo join:\n1\. Open http:\/\/app\/exec\n/);
-  // The preview in the browser is filled the same way.
-  const v = { name: 'Sue', from: 'mo.m', email: 'sue@gmail.com', link: s.invite.link, note: 'Come {link} play\n\n' };
-  assert.equal(s.invite.text.replace(/\{(\w+)\}/g, (_, k) => v[k]), f.mail[0].body);
+  const html = f.mail[0].html;
+  assert.equal(f.mail[0].replyTo, 'mo.m@gmail.com');
+  assert.match(html, /mo\.m invited you to Family Pool/); assert.match(html, /href="http:\/\/app\/exec"/); assert.match(html, /Come \{link\} play/);
+  assert.equal(/\{(name|from|email|note)\}/.test(html), false);
+  const evil = f.ctx.inviteHtml_({ name: '<img src=x>', from: '"><u>', email: 'a@b.c', link: 'http://x', note: '<script>' });
+  assert.equal(/<img|<script|<u>/.test(evil), false);
+  assert.equal(f.ctx.inviteHtml_({ name: 'a', from: 'b', email: 'c', link: 'd', note: '' }).includes('pre-wrap'), false);
   let row = s.members.find(m => m.name === 'Sue'); assert.ok(row.invitedAt);
   no(t.mom, 'resendInvite', { id: row.id }, /last hour/); no(t.ben, 'resendInvite', { id: row.id }, /admin/);
   assert.ok(f.signIn('sue@gmail.com').ok);

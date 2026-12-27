@@ -89,6 +89,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width:
 .check { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 11px; padding: 9px 13px; min-height: 44px; font-size: 16px; }
 .check input { width: 18px; height: 18px; accent-color: var(--felt); margin: 0; }
 .letter { background: var(--fill); border-radius: 11px; padding: 12px 14px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.letter#letter { padding: 0; overflow: hidden; white-space: normal; }
 .small { font-size: 14px; }
 .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; }
 .stats .num { font-size: 19px; }
@@ -619,14 +620,18 @@ var BOOT = <?!= boot ?>;
     var e = h('input', { id: 'me', type: 'email', maxlength: 120, required: true, value: m ? m.email : '', disabled: !!m, placeholder: 'name@gmail.com', oninput: show });
     var note = h('textarea', { id: 'mm', maxlength: 300, rows: 2, placeholder: 'Come bet on Grandpa’s naps!', oninput: show });
     var send = h('input', { type: 'checkbox', checked: true, onchange: show }), no = h('input', { type: 'checkbox', onchange: show });
-    var text = h('div', { class: 'letter', id: 'letter' });
+    var text = h('div', { class: 'letter', id: 'letter', inert: true });
     var mail = h('div', { class: 'field' }, h('b', { class: 'small' }, 'The email they will get'), text);
     var noteField = field('mm', 'Add a personal note (optional)', note);
     function show() {
       mail.hidden = noteField.hidden = !admin || !send.checked || no.checked;
       if (!admin) return;
-      var v = { name: n.value.trim() || '[name]', from: S.me.name, email: e.value.trim() || '[their email]', link: S.invite.link, note: note.value.trim() ? note.value.trim() + '\n\n' : '' };
-      text.textContent = S.invite.text.replace(/\{(\w+)\}/g, function (_, k) { return v[k]; });
+      var v = { name: n.value.trim() || '[name]', from: S.me.name, email: e.value.trim() || '[their email]', link: S.invite.link, note: note.value.trim() };
+      /* The only innerHTML here: the server's own template, with everything typed escaped first. */
+      Object.keys(v).forEach(function (k) { v[k] = v[k].replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); });
+      var put = function (html) { return html.replace(/\{(\w+)\}/g, function (_, k) { return v[k]; }); };
+      v.note = v.note && put(S.invite.noteHtml);
+      text.innerHTML = put(S.invite.html);
     }
     show();
     dialog(m ? byline(m.invitedBy) + ' suggested ' + m.name : admin ? 'Add someone' : 'Suggest someone', m ? 'Save' : admin ? 'Add' : 'Send to an admin', [

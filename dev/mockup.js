@@ -18,7 +18,7 @@ function google() {
   return {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty(k, v) { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put(k, v) { cache[k] = v; } }) },
-    MailApp: { sendEmail(to, subject, body) { if (window.mockMail) window.mockMail(to, subject, body); } }, ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/your-link/exec' }), getProjectTriggers: () => [{ getHandlerFunction: () => 'sendReminders' }] }, poolRows: () => sheets.Pools.rows,
+    MailApp: { sendEmail(to, subject, body, options) { if (window.mockMail) window.mockMail(to, subject, body, options.htmlBody); } }, ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/your-link/exec' }), getProjectTriggers: () => [{ getHandlerFunction: () => 'sendReminders' }] }, poolRows: () => sheets.Pools.rows,
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'mom@example.com' }), getScriptTimeZone: () => 'UTC' },
     SpreadsheetApp: { flush() {}, create: () => book, openById: () => book },
@@ -34,15 +34,18 @@ function shell(api, ticketFor, seed, poolRows, digest) {
   // Shows the full text of any email the real app would send.
   let sent = [];
   const note = document.getElementById('mock-note'), letter = document.getElementById('mock-letter'), see = document.getElementById('mock-see');
-  const open = (title, body) => {
-    letter.querySelector('h3').textContent = title; letter.querySelector('.letter').textContent = body; letter.showModal();
+  const open = (title, body, html) => {
+    const box = letter.querySelector('.letter');
+    letter.querySelector('h3').textContent = title; box.textContent = body;
+    if (html) { box.innerHTML = html; box.style.whiteSpace = 'normal'; box.style.padding = 0; } else box.removeAttribute('style');
+    letter.showModal();
   };
-  window.mockMail = (to, subject, body) => {
-    sent.push({ to, subject, body });
+  window.mockMail = (to, subject, body, html) => {
+    sent.push({ to, subject, body, html });
     note.textContent = 'The real app would now email ' + sent.map(m => m.to).join(', ') + '.';
     see.hidden = false;
   };
-  see.addEventListener('click', () => open(sent[0].subject, 'To: ' + sent[0].to + '\n\n' + sent[0].body));
+  see.addEventListener('click', () => open(sent[0].subject, 'To: ' + sent[0].to + '\n\n' + sent[0].body, sent[0].html));
   document.getElementById('mock-digest').addEventListener('click', () => {
     const body = digest(who + '@example.com');
     open('Your Family Pool update', body || 'Nothing to send: this person has emails off, or nothing is new.');
