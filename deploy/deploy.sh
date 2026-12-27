@@ -11,6 +11,16 @@ clasp=${CLASP:-$root/deploy/node_modules/.bin/clasp}
 [ -n "${CLASPRC_JSON:-}" ] || { echo "::error::The CLASPRC_JSON secret is missing."; exit 1; }
 [ -n "${SCRIPT_ID:-}" ] || { echo "::error::The script ID secret for '$dir' is missing."; exit 1; }
 
+# Accept a pasted editor link or stray spaces and quotes; describe other mistakes without showing the value.
+SCRIPT_ID=$(printf '%s' "$SCRIPT_ID" | tr -d "[:space:]\"'")
+[[ $SCRIPT_ID =~ /projects/([A-Za-z0-9_-]+) ]] && SCRIPT_ID=${BASH_REMATCH[1]}
+hint="Copy it from script.google.com: open the project, then Project Settings > IDs > Script ID."
+case $SCRIPT_ID in
+  AKfyc*) echo "::error::The ID saved for '$dir' is a deployment ID, not a Script ID. $hint"; exit 1 ;;
+  *[!A-Za-z0-9_-]*) echo "::error::The ID saved for '$dir' contains characters a Script ID never has. $hint"; exit 1 ;;
+esac
+[ ${#SCRIPT_ID} -ge 40 ] || { echo "::error::The ID saved for '$dir' is only ${#SCRIPT_ID} characters; a Script ID is about 57. $hint"; exit 1; }
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 umask 077
@@ -28,6 +38,7 @@ run() { # run <what> <clasp args...>: output goes to $tmp/out; on failure, say w
   fi
 }
 
+run "find the Apps Script project (check its Script ID)" --json list-deployments
 run "upload the files" push --force
 run "list deployments" --json list-deployments
 mapfile -t ids < <(jq -r '.[] | select(.versionNumber != null) | .deploymentId' "$tmp/out")
